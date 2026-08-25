@@ -1,8 +1,8 @@
 pub const Request = @This();
 
+version: http.Version = .@"HTTP/1.1",
 method: ?http.Method = null,
 uri: ?[]const u8 = null,
-version: ?http.Version = .@"HTTP/1.1",
 headers: http.Headers,
 cookies: Cookie.Map,
 body: ?[]const u8 = null,
@@ -26,17 +26,13 @@ pub fn clear(request: *Request) void {
     request.headers.clearRetainingCapacity();
 }
 
-const ParseOptions = struct {
-    max_request_bytes: core.Size,
-    max_uri_bytes: core.Size,
-};
-
-pub fn parse_headers(
+pub fn parse(
     request: *Request,
+    gpa: mem.Allocator,
     header: []const u8,
-    options: ParseOptions,
+    options: Options,
 ) (OoM || http.Error)!void {
-    request.clear();
+    request.headers.clearRetainingCapacity();
 
     var lines = mem.tokenizeAny(
         u8,
@@ -58,24 +54,25 @@ pub fn parse_headers(
         return error.MalformedRequest;
 
     const method: http.Method = try .parse(method_string);
+    request.method = method;
 
-    const uri_string = chunks.next() orelse
+    const uri = chunks.next() orelse
         return error.MalformedRequest;
 
-    if (uri_string.len >= options.max_uri_bytes.Usize())
+    if (uri.len >= options.max_uri_bytes.Usize())
         return error.URITooLong;
 
-    if (uri_string[0] != '/') return error.MalformedRequest;
+    if (uri[0] != '/') return error.MalformedRequest;
+    request.uri = uri;
 
     const version_string = chunks.next() orelse
         return error.MalformedRequest;
 
-    if (!mem.eql(u8, version_string, "HTTP/1.1"))
-        return error.UnSupportedHTTPVersion;
-
-    request.set(
-        .{ .method = method, .uri = uri_string },
-    );
+    const version = meta.stringToEnum(
+        http.Version,
+        version_string,
+    ) orelse return error.UnSupportedHTTPVersion;
+    request.version = version;
 
     // There shouldn't be anything else.
     if (chunks.next() != null) return error.MalformedRequest;
@@ -110,27 +107,7 @@ pub fn parse_headers(
         // https://www.rfc-editor.org/info/rfc6265/#section-6.1
         // half the supported max bytes per cookie
         debug.assert(cookies.len <= 2048);
-        try request.cookies.parse(cookies);
-    }
-}
-
-pub const SetOptions = struct {
-    method: ?http.Method = null,
-    uri: ?[]const u8 = null,
-    body: ?[]const u8 = null,
-};
-
-pub fn set(request: *Request, options: SetOptions) void {
-    if (options.method) |method| {
-        request.method = method;
-    }
-
-    if (options.uri) |uri| {
-        request.uri = uri;
-    }
-
-    if (options.body) |body| {
-        request.body = body;
+        try request.cookies.parse(gpa, cookies);
     }
 }
 
@@ -144,7 +121,7 @@ pub fn expect_body(request: *const Request) bool {
 
 test "Parse Request" {
     const gpa = testing.allocator;
-    const request_text =
+    const request_header =
         \\GET / HTTP/1.1
         \\Host: localhost:9862
         \\Connection: keep-alive
@@ -154,7 +131,7 @@ test "Parse Request" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    try request.headers.parse(gpa, request_text[0..], .{
+    try request.parse(gpa, request_header[0..], .{
         .max_request_bytes = .KiB(1),
         .max_uri_bytes = .Bytes(256),
     });
@@ -194,7 +171,7 @@ test "Expect ContentTooLong Error" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.headers.parse(
+    const err = request.parse(
         gpa,
         request_text[0..],
         .{
@@ -225,7 +202,7 @@ test "Expect URITooLong Error" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.headers.parse(
+    const err = request.parse(
         gpa,
         request_text[0..],
         .{
@@ -252,7 +229,7 @@ test "Expect Malformed when URI missing /" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.headers.parse(
+    const err = request.parse(
         gpa,
         request_text[0..],
         .{
@@ -304,7 +281,7 @@ test "Malformed Request" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.headers.parse(
+    const err = request.parse(
         gpa,
         request_text[0..],
         .{
@@ -319,9 +296,8 @@ test "Malformed Request" {
 }
 
 const Options = struct {
-    method: ?http.Method = null,
-    uri: ?[]const u8 = null,
-    body: ?[]const u8 = null,
+    max_request_bytes: core.Size,
+    max_uri_bytes: core.Size,
 };
 
 const log = std.log.scoped(.@"zzz/http/request");
@@ -330,6 +306,7 @@ const std = @import("std");
 const mem = std.mem;
 const fmt = std.fmt;
 const debug = std.debug;
+const meta = std.meta;
 const testing = std.testing;
 const OoM = mem.Allocator.Error;
 
