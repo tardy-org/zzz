@@ -154,7 +154,7 @@ test "Parse Request" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    try request.parse_headers(gpa, request_text[0..], .{
+    try request.headers.parse(gpa, request_text[0..], .{
         .max_request_bytes = .KiB(1),
         .max_uri_bytes = .Bytes(256),
     });
@@ -194,7 +194,7 @@ test "Expect ContentTooLong Error" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.parse_headers(
+    const err = request.headers.parse(
         gpa,
         request_text[0..],
         .{
@@ -225,7 +225,7 @@ test "Expect URITooLong Error" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.parse_headers(
+    const err = request.headers.parse(
         gpa,
         request_text[0..],
         .{
@@ -252,7 +252,7 @@ test "Expect Malformed when URI missing /" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.parse_headers(
+    const err = request.headers.parse(
         gpa,
         request_text[0..],
         .{
@@ -278,7 +278,7 @@ test "Expect Incorrect HTTP Version" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.parse_headers(
+    const err = request.headers.parse(
         gpa,
         request_text[0..],
         .{
@@ -304,7 +304,7 @@ test "Malformed Request" {
     var request: Request = .empty;
     defer request.deinit(gpa);
 
-    const err = request.parse_headers(
+    const err = request.headers.parse(
         gpa,
         request_text[0..],
         .{
@@ -317,6 +317,12 @@ test "Malformed Request" {
         err,
     );
 }
+
+const Options = struct {
+    method: ?http.Method = null,
+    uri: ?[]const u8 = null,
+    body: ?[]const u8 = null,
+};
 
 const log = std.log.scoped(.@"zzz/http/request");
 
