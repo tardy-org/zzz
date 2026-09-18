@@ -10,15 +10,7 @@ fn deinit(gpa: mem.Allocator, provisions: *pool.Pool(Provision)) void {
     for (provisions.items) |*provision| {
         provision.initalized = false;
 
-        {
-            var itr = provision.queries.iterator();
-            defer provision.queries.deinit(gpa);
-            while (itr.next()) |query| {
-                gpa.free(query.key_ptr.*);
-                gpa.free(query.value_ptr.*);
-            }
-        }
-
+        provision.queries.deinit(gpa);
         provision.storage.deinit(gpa);
         provision.request.deinit(gpa);
         provision.response.deinit(gpa);
@@ -151,7 +143,7 @@ pub fn mainLoop(
         log.debug("initalizing new provision", .{});
         try initProvision(rt.gpa, provision, config);
     }
-    defer clearProvision(rt.gpa, provision, config);
+    defer clearProvision(provision, config);
 
     var keepalive_count: u16 = 0;
     var state: State = .{ .request = .header };
@@ -234,6 +226,8 @@ pub fn mainLoop(
                 if (provision.request.expect_body() and content_length != 0) state = .{
                     .request = .{
                         .body = .{
+                            // TODO: this seems like a vestiage for the past
+                            // investigate and remove it if found not useful
                             .current_length = provision.zc_recv_buffer.len - end,
                             .content_length = content_length,
                         },
@@ -287,10 +281,8 @@ pub fn mainLoop(
                 provision.captures,
                 &provision.queries,
             );
-            defer rt.gpa.free(found.duped);
-            defer for (found.duped) |dupe| rt.gpa.free(dupe);
 
-            const h_with_data: Route.Handler.WithData = found.route.get_handler(
+            const h_with_data: Route.Handler.WithData = found.route.handler(
                 provision.request.method.?,
             ) orelse {
                 provision.response.headers.clearRetainingCapacity();
@@ -424,7 +416,7 @@ pub fn mainLoop(
             continue :http_loop state;
         },
         .next_request => {
-            clearProvision(rt.gpa, provision, config);
+            clearProvision(provision, config);
 
             state = .{ .request = .header };
             continue :http_loop state;
@@ -495,11 +487,12 @@ fn initProvision(
     provision.arena = .init(gpa);
 }
 
-fn clearProvision(gpa: mem.Allocator, provision: *Provision, config: zzz.Config) void {
+fn clearProvision(provision: *Provision, config: zzz.Config) void {
     debug.assert(provision.initalized);
     provision.request.clear();
     provision.response.clear();
     provision.storage.clear(provision.arena.child_allocator);
+    provision.queries.clear(provision.arena.child_allocator);
     provision.zc_recv_buffer.clear_retaining_capacity();
     _ = provision.header_writer.consumeAll();
     _ = provision.arena.reset(if (config.arena_bytes_retained) |bytes_retained|
