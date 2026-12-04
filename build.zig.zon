@@ -1,12 +1,12 @@
 .{
     .name = .zzz,
     .fingerprint = 0xc3273dca261a7ae0,
-    .version = "0.3.2-dev",
-    .minimum_zig_version = "0.17.0-dev.2248+3f6a02acd",
+    .version = "0.3.3-dev",
+    .minimum_zig_version = "0.18.0-dev.738+ae9a8acc7",
     .dependencies = .{
         .secsock = .{
-            .url = "git+https://github.com/tardy-org/secsock?ref=main#71a10721d12cbbf0b9bdbb3a70f7e5c82aaafa59",
-            .hash = "secsock-0.1.2-dev-p0qurcfnAADkDb2q2pxFWwTWBplyW7jcC1giD_1-GuE_",
+            .url = "git+https://github.com/tardy-org/secsock?ref=main#f724aec472a61f6eea436d5f9f105762b623b851",
+            .hash = "secsock-0.1.3-p0qurQLrAABFAWt-aIhN18BH4JGQRuVFMWPoc4rwZAAS",
         },
     },
     .paths = .{
