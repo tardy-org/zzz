@@ -18,11 +18,11 @@ pub fn deinit(request: *Request, gpa: mem.Allocator) void {
     request.headers.deinit(gpa);
 }
 
-pub fn clear(request: *Request, gpa: mem.Allocator) void {
+pub fn clear(request: *Request) void {
     request.method = null;
     request.uri = null;
     request.body = null;
-    request.cookies.clear(gpa);
+    request.cookies.clear();
     request.headers.clearRetainingCapacity();
 }
 
@@ -33,11 +33,10 @@ const ParseOptions = struct {
 
 pub fn parse_headers(
     request: *Request,
-    gpa: mem.Allocator,
     header: []const u8,
     options: ParseOptions,
 ) (OoM || http.Error)!void {
-    request.clear(gpa);
+    request.clear();
 
     var lines = mem.tokenizeAny(
         u8,
@@ -104,11 +103,15 @@ pub fn parse_headers(
 
         if (value.len == 0) return error.MalformedRequest;
 
-        try request.headers.put(gpa, key, value);
+        request.headers.putAssumeCapacity(key, value);
     }
 
-    if (request.headers.get("Cookie")) |cookies|
-        try request.cookies.parse(gpa, cookies);
+    if (request.headers.get("Cookie")) |cookies| {
+        // https://www.rfc-editor.org/info/rfc6265/#section-6.1
+        // half the supported max bytes per cookie
+        debug.assert(cookies.len <= 2048);
+        try request.cookies.parse(cookies);
+    }
 }
 
 pub const SetOptions = struct {
@@ -320,7 +323,7 @@ const log = std.log.scoped(.@"zzz/http/request");
 const std = @import("std");
 const mem = std.mem;
 const fmt = std.fmt;
-const assert = std.debug.assert;
+const debug = std.debug;
 const testing = std.testing;
 const OoM = mem.Allocator.Error;
 

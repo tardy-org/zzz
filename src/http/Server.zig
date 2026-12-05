@@ -41,30 +41,45 @@ pub fn serve(
     // initialize first batch of provisions :)
     for (provision_pool.items) |*provision| {
         provision.initalized = true;
+
+        provision.arena = .init(rt.gpa);
+        const arena = provision.arena.allocator();
+
         provision.zc_recv_buffer = try .init(
             rt.gpa,
             server.config.socket_buffer_size.Usize(),
         );
         errdefer provision.zc_recv_buffer.deinit(rt.gpa);
 
-        const header_buf = try rt.gpa.alloc(
+        const header_buf = try arena.alloc(
             u8,
             server.config.max_http_header_size.Usize(),
         );
-        errdefer rt.gpa.free(header_buf);
+        errdefer arena.free(header_buf);
         provision.header_writer = .fixed(header_buf);
 
-        provision.captures = try rt.gpa.alloc(
+        provision.captures = try arena.alloc(
             Trie.Capture,
             server.config.max_capture_count,
         );
-        errdefer rt.gpa.free(provision.captures);
+        errdefer arena.free(provision.captures);
 
-        provision.arena = .init(rt.gpa);
         provision.queries = .empty;
         provision.storage = .empty;
         provision.request = .empty;
+        // https://datatracker.ietf.org/doc/html/rfc9110#name-field-limit
+        try provision.request.headers.ensureTotalCapacity(arena, 32);
+        // https://www.rfc-editor.org/info/rfc6265/#section-6.1
+        // half the supported max
+        try provision.request.cookies.map.ensureTotalCapacity(
+            arena,
+            25,
+        );
         provision.response = .empty;
+        try provision.response.headers.ensureTotalCapacity(
+            arena,
+            32,
+        );
     }
 
     try rt.spawn(
@@ -145,36 +160,53 @@ pub fn mainLoop(
     // otherwise, it should be initalized.
     if (!provision.initalized) {
         log.debug("initalizing new provision", .{});
+        defer provision.initalized = true;
+
+        provision.arena = .init(rt.gpa);
+        const arena = provision.arena.allocator();
+
         provision.zc_recv_buffer = try .init(
             rt.gpa,
             config.socket_buffer_size.Usize(),
         );
         errdefer provision.zc_recv_buffer.deinit(rt.gpa);
 
-        const header_buf = try rt.gpa.alloc(
+        const header_buf = try arena.alloc(
             u8,
             config.max_http_header_size.Usize(),
         );
-        errdefer rt.gpa.free(header_buf);
+        errdefer arena.free(header_buf);
         provision.header_writer = .fixed(header_buf);
 
-        provision.captures = try rt.gpa.alloc(
+        provision.captures = try arena.alloc(
             Trie.Capture,
             config.max_capture_count,
         );
-        errdefer rt.gpa.free(provision.captures);
+        errdefer arena.free(provision.captures);
 
-        provision.arena = .init(rt.gpa);
         provision.queries = .empty;
         provision.storage = .empty;
         provision.request = .empty;
+        // https://datatracker.ietf.org/doc/html/rfc9110#name-field-limit
+        try provision.request.headers.ensureTotalCapacity(
+            arena,
+            32,
+        );
+        // https://www.rfc-editor.org/info/rfc6265/#section-6.1
+        // half the supported max
+        try provision.request.cookies.map.ensureTotalCapacity(
+            arena,
+            25,
+        );
         provision.response = .empty;
-        provision.initalized = true;
+        try provision.response.headers.ensureTotalCapacity(
+            arena,
+            32,
+        );
     }
     defer prepare_new_request(
-        rt.gpa,
-        null,
         provision,
+        null,
         config,
     ) catch unreachable;
 
@@ -226,7 +258,6 @@ pub fn mainLoop(
                 )) |header_end| {
                     const real_header_end = header_end + 4;
                     try provision.request.parse_headers(
-                        rt.gpa,
                         // Add 4 to account for the actual header end sequence.
                         provision.zc_recv_buffer.subslice(
                             .{ .end = real_header_end },
@@ -392,9 +423,8 @@ pub fn mainLoop(
                     }
 
                     try prepare_new_request(
-                        rt.gpa,
-                        &state,
                         provision,
+                        &state,
                         config,
                     );
                 },
@@ -453,9 +483,8 @@ pub fn mainLoop(
             }
 
             try prepare_new_request(
-                rt.gpa,
-                &state,
                 provision,
+                &state,
                 config,
             );
         },
@@ -482,22 +511,21 @@ pub fn mainLoop(
 }
 
 fn prepare_new_request(
-    gpa: mem.Allocator,
-    state: ?*State,
     provision: *Provision,
+    state: ?*State,
     config: Config,
 ) !void {
     debug.assert(provision.initalized);
-    provision.request.clear(gpa);
+    provision.request.clear();
     provision.response.clear();
-    provision.storage.clear(gpa);
+    provision.storage.clear(provision.arena.child_allocator);
     provision.zc_recv_buffer.clear_retaining_capacity();
     _ = provision.header_writer.consumeAll();
     _ = provision.arena.reset(.{
-        .retain_with_limit = config.retained_arena_bytes.Usize(),
+        .retain_capacity = {},
     });
     provision.recv_slice = try provision.zc_recv_buffer.get_write_area(
-        gpa,
+        provision.arena.child_allocator,
         config.socket_buffer_size.Usize(),
     );
 
