@@ -157,6 +157,7 @@ pub fn handler(
         .response = &provision.response,
         .storage = &provision.storage,
         .tls = secure,
+        .websocket = null,
         .captures = routing.captures,
         .queries = routing.queries,
     };
