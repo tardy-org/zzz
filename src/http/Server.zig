@@ -522,7 +522,7 @@ fn prepare_new_request(
     provision.zc_recv_buffer.clear_retaining_capacity();
     _ = provision.header_writer.consumeAll();
     _ = provision.arena.reset(.{
-        .retain_capacity = {},
+        .retain_with_limit = config.retained_arena_bytes.Usize(),
     });
     provision.recv_slice = try provision.zc_recv_buffer.get_write_area(
         provision.arena.child_allocator,
