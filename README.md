@@ -12,9 +12,9 @@ zig fetch --save 'git+https://github.com/tardy-org/zzz?ref=main#commit_hash'
 
 **Else**
 
-Latest Release: `v0.3.3` which uses [tardy](https://github.com/tardy-org/tardy) `v0.3.3`, [secsock](https://github.com/tardy-org/secsock) `v0.1.3` and Zig `0.17.0`
+Latest Release: `v0.3.4` which uses [tardy](https://github.com/tardy-org/tardy) `v0.3.3`, [secsock](https://github.com/tardy-org/secsock) `v0.1.3` and Zig `0.17.0`
 ```elvish
-zig fetch --save 'git+https://github.com/tardy-org/zzz#v0.3.3'
+zig fetch --save 'git+https://github.com/tardy-org/zzz#v0.3.4'
 ```
 
 You can then add the dependency in your `build.zig` file:

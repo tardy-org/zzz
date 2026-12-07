@@ -1,7 +1,7 @@
 .{
     .name = .zzz,
     .fingerprint = 0xc3273dca261a7ae0,
-    .version = "0.3.3",
+    .version = "0.3.4",
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .secsock = .{
