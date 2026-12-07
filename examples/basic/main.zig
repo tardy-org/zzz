@@ -1,10 +1,15 @@
 const Tardy = tardy.Tardy(.auto);
 
 fn hello_world(ctx: *const http.Context, _: void) !http.Respond {
+    const headers: [1][2][]const u8 = .{
+        .{ "Name", "Welcome" },
+    };
+
     return ctx.response.apply(.{
         .status = .OK,
         .mime = .HTML,
         .body = "Hello, world!",
+        .headers = &headers,
     });
 }
 
@@ -46,7 +51,7 @@ pub fn main(init: std.process.Init) !void {
                     .stack_size = .@"64KiB",
                     .socket_buffer_size = .@"2KiB",
                     .max_keepalive_count = null,
-                    .max_connection_count = 1024,
+                    .max_connection_count = 16,
                 });
 
                 try server.serve(rt, p.router, p.tls);

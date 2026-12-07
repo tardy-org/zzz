@@ -91,21 +91,13 @@ pub const Map = struct {
         .map = .empty,
     };
 
+    /// The cookies in `map` are externally managed so we don't free them
     pub fn deinit(map: *Map, gpa: mem.Allocator) void {
-        var iter = map.map.iterator();
-        while (iter.next()) |entry| {
-            gpa.free(entry.key_ptr.*);
-            gpa.free(entry.value_ptr.*);
-        }
         map.map.deinit(gpa);
     }
 
-    pub fn clear(map: *Map, gpa: mem.Allocator) void {
-        var iter = map.map.iterator();
-        while (iter.next()) |entry| {
-            gpa.free(entry.key_ptr.*);
-            gpa.free(entry.value_ptr.*);
-        }
+    /// The cookies in `map` are externally managed so we don't free them
+    pub fn clear(map: *Map) void {
         map.map.clearRetainingCapacity();
     }
 
@@ -122,8 +114,8 @@ pub const Map = struct {
     }
 
     /// For parsing request cookies (simple key=value pairs)
-    pub fn parse(map: *Map, gpa: mem.Allocator, cookies: []const u8) !void {
-        map.clear(gpa);
+    pub fn parse(map: *Map, cookies: []const u8) !void {
+        map.clear();
 
         var pairs = mem.splitSequence(
             u8,
@@ -139,19 +131,7 @@ pub const Map = struct {
             const key = kv.next() orelse continue;
             const value = kv.rest();
 
-            const key_dup = try gpa.dupe(u8, key);
-            errdefer gpa.free(key_dup);
-            const value_dup = try gpa.dupe(u8, value);
-            errdefer gpa.free(value_dup);
-
-            if (try map.map.fetchPut(
-                gpa,
-                key_dup,
-                value_dup,
-            )) |existing| {
-                gpa.free(existing.key);
-                gpa.free(existing.value);
-            }
+            map.map.putAssumeCapacity(key, value);
         }
     }
 };
