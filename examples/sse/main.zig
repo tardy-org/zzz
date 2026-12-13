@@ -26,7 +26,7 @@ pub fn main(init: std.process.Init) !void {
     defer t.deinit();
 
     const router: http.Router = try .init(init.gpa, &.{
-        Route.init("/").embed_file(
+        Route.init("/").embedFile(
             .{ .mime = .HTML },
             @embedFile("./index.html"),
         ).layer(),
@@ -62,7 +62,6 @@ pub fn main(init: std.process.Init) !void {
                 });
 
                 try server.serve(rt, p.router, p.tls);
-                defer server.deinit();
             }
         }.entry,
     );

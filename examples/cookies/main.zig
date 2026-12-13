@@ -61,7 +61,6 @@ pub fn main(init: std.process.Init) !void {
                 });
 
                 try server.serve(rt, p.router, p.tcp);
-                defer server.deinit();
             }
         }.entry,
     );
