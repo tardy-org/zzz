@@ -8,13 +8,16 @@ fn hello_world(ctx: *const http.Context, _: void) !http.Respond {
             kv.value_ptr.*,
         });
 
-    const cookie: http.Cookie = .init("example_cookie", "abcdef123");
+    const cookie: http.Cookie = .init("example_cookie", "server");
+    const cookie2: http.Cookie = .init("example_cookie", "solid");
     return ctx.response.apply(.{
         .status = .OK,
         .mime = .HTML,
         .body = "Hello, world!",
         .headers = &.{
+            // TODO: Fix setting multiple Cookies
             .{ "Set-Cookie", try cookie.to_string_alloc(ctx.arena) },
+            .{ "Set-Cookie", try cookie2.to_string_alloc(ctx.arena) },
         },
     });
 }
