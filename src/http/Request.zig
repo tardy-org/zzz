@@ -28,11 +28,11 @@ pub fn deinit(request: *Request, gpa: mem.Allocator) void {
     request.headers.deinit(gpa);
 }
 
-pub fn clear(request: *Request) void {
+pub fn clear(request: *Request, gpa: mem.Allocator) void {
     request.method = null;
     request.uri = null;
     request.body = null;
-    request.cookies.clear();
+    request.cookies.clear(gpa);
     request.headers.clearRetainingCapacity();
 }
 
@@ -43,7 +43,7 @@ pub fn parse(
     headers: []const u8,
     options: Options,
 ) (OoM || http.Error)!void {
-    request.headers.clearRetainingCapacity();
+    request.clear(gpa);
 
     var lines = mem.tokenizeAny(
         u8,

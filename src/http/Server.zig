@@ -260,7 +260,7 @@ fn initProvision(
 
 fn clearProvision(provision: *Provision, config: zzz.Config) void {
     debug.assert(provision.initalized);
-    provision.request.clear();
+    provision.request.clear(provision.arena.child_allocator);
     provision.response.clear();
     provision.storage.clear(provision.arena.child_allocator);
     provision.queries.clear(provision.arena.child_allocator);
