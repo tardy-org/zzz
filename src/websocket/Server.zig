@@ -232,16 +232,15 @@ fn initProvision(
     provision.response = .empty;
 
     // TODO: dupe needed data so `handshake` isn't keep around
-    provision.handshake.request = try .init(
-        gpa,
-        config.header_fields_count_max,
-    );
+    provision.handshake.request = try .init(gpa, .{
+        .header_fields_count_max = config.header_fields_count_max,
+        .cookies_count_max = config.cookies_count_max,
+    });
     errdefer provision.handshake.request.deinit(gpa);
 
-    provision.handshake.response = try .init(
-        gpa,
-        config.header_fields_count_max,
-    );
+    provision.handshake.response = try .init(gpa, .{
+        .header_fields_count_max = config.header_fields_count_max,
+    });
     errdefer provision.handshake.response.deinit(gpa);
 
     provision.zc_recv_buffer = try .init(
@@ -321,7 +320,7 @@ pub const Provision = struct {
     /// ordered set of extensions
     extensions: Set,
 
-    const Set = std.StringArrayHashMapUnmanaged(void);
+    const Set = std.array_hash_map.String(void);
 };
 
 const endian = builtin.target.cpu.arch.endian();
