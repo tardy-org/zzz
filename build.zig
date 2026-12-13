@@ -7,10 +7,7 @@ pub fn build(b: *Build) void {
         .optimize = optimize,
     }).module("secsock");
 
-    const tardy = b.dependencyCanonical("tardy", .{
-        .target = target,
-        .optimize = optimize,
-    }).module("tardy");
+    const tardy = secsock.import_table.get("tardy").?;
 
     const zzz = b.addModule("zzz", .{
         .root_source_file = b.path("src/root.zig"),
