@@ -54,17 +54,20 @@ pub const Error = error{
     UnSupportedHTTPVersion,
 };
 
+// TODO: make this function testable by isolating the recv syscall
 pub fn recv_all(
     rt_: *zzz.tardy.Runtime,
     transport: *zzz.Secsock,
     zc_buf: *zzz.tardy.core.ZeroCopy(u8),
-    conf: *const zzz.Config,
-) !usize {
-    var recv_count: usize = 0;
+    config: *const zzz.Config,
+) !struct { byte_count: usize, header_end: usize } {
+    const end_marker = "\r\n\r\n";
+
+    var total_recv: usize = 0;
     while (true) {
         const recv_slice = try zc_buf.get_write_area(
             rt_.gpa,
-            conf.recv_buffer_size.Usize(),
+            config.recv_buffer_size.Usize(),
         );
 
         const count = transport.recv(
@@ -74,7 +77,7 @@ pub fn recv_all(
             switch (err) {
                 // 0 is always waiting for I/O
                 // TODO: error.Closed has to be observable
-                error.Closed => return recv_count,
+                error.Closed => return total_recv,
                 else => |e| {
                     log.err(
                         "request=>header: recv failed on socket | {t}",
@@ -83,21 +86,26 @@ pub fn recv_all(
                     return e;
                 },
             };
-        recv_count += count;
+        total_recv += count;
         zc_buf.mark_written(count);
 
-        if (mem.endsWith(
+        if (mem.findLast(
             u8,
             recv_slice[0..count],
-            "\r\n\r\n",
-        )) {
-            if (recv_count > conf.recv_buffer_size.Usize()) {
+            end_marker,
+        )) |header_end_index| {
+            if (total_recv > config.recv_buffer_size.Usize()) {
                 log.warn(
                     "consider setting `config.recv_buffer_size` >= {Bi} to reduce memory pressure and make Server more efficient",
-                    .{recv_count},
+                    .{total_recv},
                 );
             }
-            return recv_count;
+
+            const body_recv = count - header_end_index;
+            return .{
+                .byte_count = total_recv,
+                .header_end = total_recv - body_recv,
+            };
         }
     }
     unreachable;

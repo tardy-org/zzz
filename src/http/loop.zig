@@ -7,21 +7,26 @@ pub fn request(
 ) !http.Server.State {
     switch (kind.*) {
         .header => {
-            const recv_count = try http.recv_all(
-                rt,
-                secure,
-                &provision.zc_recv_buffer,
-                &config,
-            );
+            const recv_byte_count, const header_end_index = blk: {
+                const res = try http.recv_all(
+                    rt,
+                    secure,
+                    &provision.zc_recv_buffer,
+                    &config,
+                );
+                break :blk .{ res.byte_count, res.header_end };
+            };
             if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
                 return .{ .respond = .close };
 
             const end_marker = "\r\n\r\n";
-            const begin = provision.zc_recv_buffer.len() - recv_count;
 
-            if (!mem.endsWith(u8, provision.zc_recv_buffer.subslice(.{
-                .start = begin,
-            }), end_marker)) {
+            const full_len = provision.zc_recv_buffer.len();
+            const begin = full_len - recv_byte_count;
+
+            if (!mem.endsWith(u8, provision.zc_recv_buffer.subslice(
+                .{ .start = begin, .end = begin + header_end_index },
+            ), end_marker)) {
                 const respond = try provision.response.apply(.{
                     .status = .@"Bad Request",
                     .mime = .JSON,
@@ -38,12 +43,10 @@ pub fn request(
                 return .{ .respond = respond };
             }
 
-            const end = provision.zc_recv_buffer.len();
-
             try provision.request.parse(
                 rt.gpa,
                 provision.zc_recv_buffer.subslice(
-                    .{ .end = end },
+                    .{ .start = begin, .end = begin + header_end_index },
                 ),
                 .{
                     .request_bytes_max = config.request_size_max,
@@ -76,31 +79,43 @@ pub fn request(
             if (provision.request.expect_body() and content_length != 0) return .{
                 .request = .{
                     .body = .{
-                        // TODO: this seems like a vestiage for the past
-                        // investigate and remove it if found not useful
-                        .current_length = provision.zc_recv_buffer.len() - end,
+                        .received_bytes = full_len - header_end_index,
                         .content_length = content_length,
                     },
                 },
             } else return .{ .handler = {} };
         },
-        .body => |*info| {
-            if (info.current_length == info.content_length) {
+        .body => |*body| {
+            if (body.received_bytes == body.content_length) {
                 provision.request.body = provision.zc_recv_buffer.subslice(
                     .{
-                        .start = provision.zc_recv_buffer.len() - info.content_length,
+                        .start = provision.zc_recv_buffer.len() - body.received_bytes,
                     },
                 );
 
                 return .{ .handler = {} };
             }
 
+            const bytes_remaining = body.content_length - body.received_bytes;
+
+            if (provision.zc_recv_buffer.len() + bytes_remaining >
+                config.request_size_max.Usize())
+            {
+                log.warn(
+                    "request=>body: Receiving a body of size {Bi} while increase in memory buffers beyound config.request_size_max:{Bi}",
+                    .{ bytes_remaining, config.request_size_max.Usize() },
+                );
+                return .{ .respond = .close };
+            }
+
+            // We use `config.recv_buffer_size.Usize()` instead of `bytes_remaining`
+            // so that we amortize potencial memory syscalls
             const recv_slice = try provision.zc_recv_buffer.get_write_area(
                 rt.gpa,
                 config.recv_buffer_size.Usize(),
             );
 
-            const recv_count = secure.recv(
+            const bytes_count = secure.recv(
                 rt,
                 recv_slice,
             ) catch |e| switch (e) {
@@ -113,13 +128,11 @@ pub fn request(
                     return .{ .respond = .close };
                 },
             };
-            provision.zc_recv_buffer.mark_written(recv_count);
+            provision.zc_recv_buffer.mark_written(bytes_count);
 
-            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
-                return .{ .respond = .close };
-
-            info.current_length += recv_count;
-            debug.assert(info.current_length <= info.content_length);
+            debug.assert(bytes_remaining == bytes_count);
+            body.received_bytes += bytes_count;
+            debug.assert(body.received_bytes == body.content_length);
 
             return .{ .handler = {} };
         },

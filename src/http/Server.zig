@@ -296,7 +296,7 @@ pub const Request = union(enum) {
 
     const Body = struct {
         content_length: usize,
-        current_length: usize,
+        received_bytes: usize,
     };
 };
 
