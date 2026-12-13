@@ -39,6 +39,12 @@ pub const Config = struct {
     ///
     /// Default: 32
     header_fields_count_max: u32 = 32,
+    /// https://www.rfc-editor.org/info/rfc6265/#section-6.1
+    /// Default: 2KiB .ie half the supported max bytes per cookie
+    cookie_size_max: core.Size = .@"2KiB",
+    /// https://www.rfc-editor.org/info/rfc6265/#section-6.1
+    /// Default: 25 .ie half the supported max cookies per domain
+    cookies_count_max: u32 = 25,
     /// Maximum size (in bytes) of the Request.
     /// https://stackoverflow.com/questions/2880722/can-http-post-be-limitless
     ///
@@ -96,6 +102,8 @@ pub const Config = struct {
     ///
     /// Default: 256KiB
     recv_buffer_size: core.Size = .@"256KiB",
+    /// Deprecated, use `recv_buffer_size`
+    socket_buffer_size: core.Size = .@"256KiB",
 };
 
 test {

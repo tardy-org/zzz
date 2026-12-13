@@ -15,13 +15,13 @@ pub const Fields = struct {
     headers: []const [2][]const u8 = &.{},
 };
 
-pub fn init(gpa: mem.Allocator, header_fields_count_max: u32) OoM!Response {
+pub fn init(gpa: mem.Allocator, config: Config) OoM!Response {
     var new: Response = .{
         .headers = .empty,
     };
     try new.headers.ensureTotalCapacity(
         gpa,
-        header_fields_count_max,
+        config.header_fields_count_max,
     );
     return new;
 }
@@ -92,6 +92,10 @@ pub fn writeHeaders(
     try writer.writeAll("\r\n");
 }
 
+const Config = struct {
+    header_fields_count_max: u32,
+};
+
 const std = @import("std");
 const mem = std.mem;
 const OoM = mem.Allocator.Error;
@@ -100,6 +104,7 @@ const Io = std.Io;
 const zzz = @import("zzz");
 const tardy = zzz.tardy;
 const http = zzz.http;
+
 const Date = @import("Date.zig");
 const Mime = @import("Mime.zig");
 const Status = @import("status.zig").Status;

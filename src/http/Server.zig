@@ -224,16 +224,15 @@ fn initProvision(
     provision.queries = .empty;
     provision.storage = .empty;
 
-    provision.request = try .init(
-        gpa,
-        config.header_fields_count_max,
-    );
+    provision.request = try .init(gpa, .{
+        .header_fields_count_max = config.header_fields_count_max,
+        .cookies_count_max = config.cookies_count_max,
+    });
     errdefer provision.request.deinit(gpa);
 
-    provision.response = try .init(
-        gpa,
-        config.header_fields_count_max,
-    );
+    provision.response = try .init(gpa, .{
+        .header_fields_count_max = config.header_fields_count_max,
+    });
     errdefer provision.response.deinit(gpa);
 
     provision.zc_recv_buffer = try .init(

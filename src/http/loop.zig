@@ -48,6 +48,7 @@ pub fn request(
                 .{
                     .request_bytes_max = config.request_size_max,
                     .request_uri_bytes_max = config.request_uri_size_max,
+                    .cookie_size_max = config.cookie_size_max,
                 },
             );
 

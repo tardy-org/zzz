@@ -8,14 +8,18 @@ cookies: Cookie.Map,
 body: ?[]const u8 = null,
 
 /// Construct a new Request.
-pub fn init(gpa: mem.Allocator, header_fields_count_max: u32) OoM!Request {
+pub fn init(gpa: mem.Allocator, config: Config) OoM!Request {
     var new: Request = .{
         .headers = .empty,
         .cookies = .empty,
     };
     try new.headers.ensureTotalCapacity(
         gpa,
-        header_fields_count_max,
+        config.header_fields_count_max,
+    );
+    try new.cookies.cookies.ensureTotalCapacity(
+        gpa,
+        config.cookies_count_max,
     );
     return new;
 }
@@ -123,7 +127,7 @@ pub fn parse(
     if (request.headers.get("Cookie")) |cookies| {
         // https://www.rfc-editor.org/info/rfc6265/#section-6.1
         // half the supported max bytes per cookie
-        debug.assert(cookies.len <= 2048);
+        debug.assert(cookies.len <= options.cookie_size_max.Usize());
         try request.cookies.parse(gpa, cookies);
     }
 }
@@ -145,12 +149,16 @@ test "Parse Request" {
         \\Accept: text/html
     ;
 
-    var request: Request = try .init(gpa, 4);
+    var request: Request = try .init(gpa, .{
+        .header_fields_count_max = 4,
+        .cookies_count_max = 0,
+    });
     defer request.deinit(gpa);
 
     try request.parse(gpa, request_header[0..], .{
         .request_bytes_max = .Bytes(64),
         .request_uri_bytes_max = .Bytes(1),
+        .cookie_size_max = .Bytes(0),
     });
 
     try testing.expectEqual(.GET, request.method);
@@ -185,7 +193,10 @@ test "Expect ContentTooLong Error" {
         .{uri},
     );
     const gpa = testing.allocator;
-    var request: Request = try .init(gpa, 4);
+    var request: Request = try .init(gpa, .{
+        .header_fields_count_max = 4,
+        .cookies_count_max = 0,
+    });
     defer request.deinit(gpa);
 
     const err = request.parse(
@@ -194,6 +205,7 @@ test "Expect ContentTooLong Error" {
         .{
             .request_bytes_max = .Bytes(42),
             .request_uri_bytes_max = .Bytes(34), // + /
+            .cookie_size_max = .Bytes(0),
         },
     );
     try testing.expectError(
@@ -216,7 +228,10 @@ test "Expect URITooLong Error" {
         .{uri[0..]},
     );
     const gpa = testing.allocator;
-    var request: Request = try .init(gpa, 4);
+    var request: Request = try .init(gpa, .{
+        .header_fields_count_max = 4,
+        .cookies_count_max = 0,
+    });
     defer request.deinit(gpa);
 
     const err = request.parse(
@@ -225,6 +240,7 @@ test "Expect URITooLong Error" {
         .{
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(32),
+            .cookie_size_max = .Bytes(0),
         },
     );
     try testing.expectError(error.URITooLong, err);
@@ -243,7 +259,10 @@ test "Expect Malformed when URI missing /" {
         .{uri[0..]},
     );
     const gpa = testing.allocator;
-    var request: Request = try .init(gpa, 4);
+    var request: Request = try .init(gpa, .{
+        .header_fields_count_max = 4,
+        .cookies_count_max = 0,
+    });
     defer request.deinit(gpa);
 
     const err = request.parse(
@@ -252,6 +271,7 @@ test "Expect Malformed when URI missing /" {
         .{
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(33),
+            .cookie_size_max = .Bytes(0),
         },
     );
     try testing.expectError(
@@ -269,7 +289,10 @@ test "Expect Incorrect HTTP Version" {
     ;
 
     const gpa = testing.allocator;
-    var request: Request = try .init(gpa, 4);
+    var request: Request = try .init(gpa, .{
+        .header_fields_count_max = 4,
+        .cookies_count_max = 0,
+    });
     defer request.deinit(gpa);
 
     const err = request.parse(
@@ -278,6 +301,7 @@ test "Expect Incorrect HTTP Version" {
         .{
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(1),
+            .cookie_size_max = .Bytes(0),
         },
     );
     try testing.expectError(
@@ -295,7 +319,10 @@ test "Malformed Request" {
     ;
 
     const gpa = testing.allocator;
-    var request: Request = try .init(gpa, 4);
+    var request: Request = try .init(gpa, .{
+        .header_fields_count_max = 4,
+        .cookies_count_max = 0,
+    });
     defer request.deinit(gpa);
 
     const err = request.parse(
@@ -304,6 +331,7 @@ test "Malformed Request" {
         .{
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(1),
+            .cookie_size_max = .Bytes(0),
         },
     );
     try testing.expectError(
@@ -315,6 +343,12 @@ test "Malformed Request" {
 const Options = struct {
     request_bytes_max: core.Size,
     request_uri_bytes_max: core.Size,
+    cookie_size_max: core.Size,
+};
+
+const Config = struct {
+    header_fields_count_max: u32,
+    cookies_count_max: u32,
 };
 
 const log = std.log.scoped(.@"zzz/http/request");
@@ -330,4 +364,5 @@ const OoM = mem.Allocator.Error;
 const zzz = @import("zzz");
 const core = zzz.core;
 const http = zzz.http;
+
 const Cookie = @import("Cookie.zig");
