@@ -65,6 +65,8 @@ pub const Config = struct {
     ///
     /// Default: `null`
     connection_count_max: ?u32 = null,
+    /// Deprecated, use `connection_count_max`
+    max_connection_count: ?u32 = null,
     /// Maximum number of Captures in a Route
     ///
     /// Default: 8
@@ -75,6 +77,8 @@ pub const Config = struct {
     ///
     /// Default: `null`
     keepalive_count_max: ?u16 = null,
+    /// Deprecated, use `keepalive_count_max`
+    max_keepalive_count: ?u16 = null,
     /// Amount of `ctx.arena` memory retained after a
     /// Request/Response cycle ends.
     ///

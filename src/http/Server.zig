@@ -3,11 +3,23 @@ pub const Server = @This();
 config: zzz.Config,
 
 pub fn init(config: zzz.Config) Server {
+    var config_ = config;
+
+    // TODO: Remove Deprecated config
+    if (config.recv_buffer_size.Usize() != config.socket_buffer_size.Usize())
+        config_.recv_buffer_size = config_.socket_buffer_size;
+
+    if (config.max_keepalive_count) |deprecated_keepalive_count|
+        config_.keepalive_count_max = deprecated_keepalive_count;
+
+    if (config.max_connection_count) |deprecated_connection_count|
+        config_.connection_count_max = deprecated_connection_count;
+
     const recv_buffer_size = config.recv_buffer_size.Usize();
     const recv_zerocopy_size = config.recv_zerocopy_size.Usize();
     debug.assert(recv_zerocopy_size >= recv_buffer_size * 3);
 
-    return .{ .config = config };
+    return .{ .config = config_ };
 }
 
 fn deinit(gpa: mem.Allocator, provisions: *pool.Pool(Provision)) void {
