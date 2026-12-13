@@ -24,7 +24,7 @@ pub fn handshake(
     };
     provision.zc_recv_buffer.mark_written(byte_count);
 
-    if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
+    if (provision.zc_recv_buffer.len > config.request_size_max.Usize())
         return .{ .respond = .close };
 
     const end_marker = "\r\n\r\n";

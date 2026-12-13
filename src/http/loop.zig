@@ -13,11 +13,11 @@ pub fn request(
                 &provision.zc_recv_buffer,
                 &config,
             );
-            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
+            if (provision.zc_recv_buffer.len > config.request_size_max.Usize())
                 return .{ .respond = .close };
 
             const end_marker = "\r\n\r\n";
-            const begin = provision.zc_recv_buffer.len() - recv_count;
+            const begin = provision.zc_recv_buffer.len - recv_count;
 
             if (!mem.endsWith(u8, provision.zc_recv_buffer.subslice(.{
                 .start = begin,
@@ -38,7 +38,7 @@ pub fn request(
                 return .{ .respond = respond };
             }
 
-            const end = provision.zc_recv_buffer.len();
+            const end = provision.zc_recv_buffer.len;
 
             try provision.request.parse(
                 rt.gpa,
@@ -78,7 +78,7 @@ pub fn request(
                     .body = .{
                         // TODO: this seems like a vestiage for the past
                         // investigate and remove it if found not useful
-                        .current_length = provision.zc_recv_buffer.len() - end,
+                        .current_length = provision.zc_recv_buffer.len - end,
                         .content_length = content_length,
                     },
                 },
@@ -88,7 +88,7 @@ pub fn request(
             if (info.current_length == info.content_length) {
                 provision.request.body = provision.zc_recv_buffer.subslice(
                     .{
-                        .start = provision.zc_recv_buffer.len() - info.content_length,
+                        .start = provision.zc_recv_buffer.len - info.content_length,
                     },
                 );
 
@@ -115,7 +115,7 @@ pub fn request(
             };
             provision.zc_recv_buffer.mark_written(recv_count);
 
-            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
+            if (provision.zc_recv_buffer.len > config.request_size_max.Usize())
                 return .{ .respond = .close };
 
             info.current_length += recv_count;
