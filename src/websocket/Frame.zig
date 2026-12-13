@@ -628,7 +628,7 @@ test unmask {
 /// logical sequence of bits, arranged from least to most significant
 /// So we reverse the order of the bit fields to ensure it aligns with the
 /// specs requirement of most to least significant bit ordering
-pub const Header = bitpack struct(u16) {
+pub const Header = packed struct(u16) {
     /// The payload length is the length of the "Extension data" + the length of
     /// the "Application data"
     payload_len: u7,

@@ -30,7 +30,7 @@ pub const Args = enum(usize) {
                 ))),
                 .@"struct" => |info| {
                     switch (info.layout) {
-                        .@"bitpack" => {
+                        .@"packed" => {
                             const uint = @Int(.unsigned, @typeInfo(
                                 info.backing_integer.?,
                             ).int.bits);
@@ -72,7 +72,7 @@ pub const Args = enum(usize) {
                 },
                 .@"struct" => |info| {
                     switch (info.layout) {
-                        .@"bitpack" => {
+                        .@"packed" => {
                             const uint = @Int(.unsigned, @typeInfo(
                                 info.backing_integer.?,
                             ).int.bits);
@@ -119,7 +119,7 @@ pub const Args = enum(usize) {
             },
             .@"struct" => |s| {
                 switch (s.layout) {
-                    .@"bitpack" => {
+                    .@"packed" => {
                         @branchHint(.likely);
                         assert(@bitSizeOf(To) <= @bitSizeOf(From));
                     },
@@ -202,7 +202,7 @@ test "wrap/unwrap - pointers" {
 
 test "wrap/unwrap - packed/extern/auto struct" {
     {
-        const Handle = bitpack struct {
+        const Handle = packed struct {
             handle: i32,
         };
         const handle: Handle = .{ .handle = 42 };
