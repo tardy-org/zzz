@@ -8,7 +8,7 @@ pub fn request(
     switch (kind.*) {
         .header => {
             const recv_byte_count, const header_end_index = blk: {
-                const res = try http.recv_all(
+                const res = try http.recvAll(
                     rt,
                     secure,
                     &provision.zc_recv_buffer,
@@ -19,29 +19,8 @@ pub fn request(
             if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
                 return .{ .respond = .close };
 
-            const end_marker = "\r\n\r\n";
-
             const full_len = provision.zc_recv_buffer.len();
             const begin = full_len - recv_byte_count;
-
-            if (!mem.endsWith(u8, provision.zc_recv_buffer.subslice(
-                .{ .start = begin, .end = begin + header_end_index },
-            ), end_marker)) {
-                const respond = try provision.response.apply(.{
-                    .status = .@"Bad Request",
-                    .mime = .JSON,
-                    // TODO: maybe rt should have an `arena` and `gpa`
-                    .body = try rt.gpa.print("{f}", .{
-                        std.json.fmt(
-                            struct { msg: []const u8 }{
-                                .msg = "Check if using https/http incorrectly in the request.",
-                            },
-                            .{},
-                        ),
-                    }),
-                });
-                return .{ .respond = respond };
-            }
 
             try provision.request.parse(
                 rt.gpa,

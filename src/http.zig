@@ -55,7 +55,7 @@ pub const Error = error{
 };
 
 // TODO: make this function testable by isolating the recv syscall
-pub fn recv_all(
+pub fn recvAll(
     rt_: *zzz.tardy.Runtime,
     transport: *zzz.Secsock,
     zc_buf: *zzz.tardy.core.ZeroCopy(u8),
@@ -77,7 +77,7 @@ pub fn recv_all(
             switch (err) {
                 // 0 is always waiting for I/O
                 // TODO: error.Closed has to be observable
-                error.Closed => return total_recv,
+                error.Closed => return error.Closed,
                 else => |e| {
                     log.err(
                         "request=>header: recv failed on socket | {t}",
@@ -94,12 +94,10 @@ pub fn recv_all(
             recv_slice[0..count],
             end_marker,
         )) |header_end_index| {
-            if (total_recv > config.recv_buffer_size.Usize()) {
-                log.warn(
-                    "consider setting `config.recv_buffer_size` >= {Bi} to reduce memory pressure and make Server more efficient",
-                    .{total_recv},
-                );
-            }
+            if (total_recv > config.recv_buffer_size.Usize()) log.warn(
+                "consider setting `config.recv_buffer_size` >= {Bi} to reduce memory pressure and make Server more efficient",
+                .{total_recv},
+            );
 
             const body_recv = count - header_end_index;
             return .{
