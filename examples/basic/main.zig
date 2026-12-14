@@ -1,4 +1,4 @@
-const Tardy = tardy.Tardy(.epoll);
+const Tardy = tardy.Tardy(.auto);
 pub const std_options: std.Options = .{
     .log_level = switch (@import("builtin").optimize) {
         .debug => .debug,
