@@ -160,6 +160,7 @@ test "Parse Request" {
         .request_bytes_max = .Bytes(64),
         .request_uri_bytes_max = .Bytes(1),
         .cookie_size_max = .Bytes(0),
+        .header_fields_count_max = 3,
     });
 
     try testing.expectEqual(.GET, request.method);
@@ -207,6 +208,7 @@ test "Expect ContentTooLong Error" {
             .request_bytes_max = .Bytes(42),
             .request_uri_bytes_max = .Bytes(34), // + /
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(
@@ -242,6 +244,7 @@ test "Expect URITooLong Error" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(32),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(error.URITooLong, err);
@@ -273,10 +276,11 @@ test "Expect Malformed when URI missing /" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(33),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(
-        error.MalformedRequest,
+        error.InvalidURI,
         err,
     );
 }
@@ -303,6 +307,7 @@ test "Expect Incorrect HTTP Version" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(1),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(
@@ -333,6 +338,7 @@ test "Malformed Request" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(1),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(

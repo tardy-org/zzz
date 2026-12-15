@@ -163,9 +163,7 @@ pub fn bundle(
         return null;
     }
 
-    if (query_pos) |pos| {
-        try queries.urlDecoding(gpa, path[pos + 1 ..]);
-    }
+    if (query_pos) |pos| try queries.urlDecoding(gpa, path[pos + 1 ..]);
 
     return .{
         .route = current.route orelse return null,
@@ -278,7 +276,9 @@ test "Routing with Paths" {
     });
     defer routes.deinit(gpa);
 
-    var queries: http.Queries = .empty;
+    var queries: http.Queries = try .init(gpa, .{
+        .queries_count_max = 0,
+    });
     defer queries.deinit(gpa);
 
     var captures: [8]Capture = @splat(undefined);
@@ -337,7 +337,9 @@ test "Routing with Remaining" {
     });
     defer routes.deinit(gpa);
 
-    var queries: http.Queries = .empty;
+    var queries: http.Queries = try .init(gpa, .{
+        .queries_count_max = 0,
+    });
     defer queries.deinit(gpa);
 
     var captures: [8]Capture = @splat(undefined);
@@ -425,7 +427,9 @@ test "Routing with Queries" {
     });
     defer routes.deinit(gpa);
 
-    var queries: http.Queries = .empty;
+    var queries: http.Queries = try .init(gpa, .{
+        .queries_count_max = 2,
+    });
     defer queries.deinit(gpa);
 
     var captures: [8]Capture = @splat(undefined);
@@ -438,7 +442,7 @@ test "Routing with Queries" {
     ));
 
     {
-        queries.clear(gpa);
+        defer queries.clear(gpa);
         const captured = (try routes.bundle(
             gpa,
             "/item/name/HELLO?name=muki&food=waffle",
@@ -460,7 +464,7 @@ test "Routing with Queries" {
     }
 
     {
-        queries.clear(gpa);
+        defer queries.clear(gpa);
         // Purposefully bad format with no keys or values.
         const captured = (try routes.bundle(
             gpa,
@@ -478,7 +482,7 @@ test "Routing with Queries" {
     }
 
     {
-        queries.clear(gpa);
+        defer queries.clear(gpa);
         // Purposefully bad format with incomplete key/value pair.
         const captured = routes.bundle(
             gpa,
@@ -493,7 +497,7 @@ test "Routing with Queries" {
     }
 
     {
-        queries.clear(gpa);
+        defer queries.clear(gpa);
         // Purposefully bad format with incomplete key/value pair.
         const captured = routes.bundle(
             gpa,
@@ -508,7 +512,7 @@ test "Routing with Queries" {
     }
 
     {
-        queries.clear(gpa);
+        defer queries.clear(gpa);
         // Purposefully bad format with invalid charactes.
         const captured = routes.bundle(
             gpa,
