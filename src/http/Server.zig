@@ -233,6 +233,7 @@ fn initProvision(
 ) !void {
     provision.initalized = true;
 
+    // TODO: add queries_count_max Config option
     provision.queries = .empty;
     provision.storage = .empty;
 

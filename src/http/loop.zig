@@ -5,6 +5,7 @@ pub fn request(
     config: zzz.Config,
     kind: *http.Server.Request,
 ) !http.Server.State {
+    const arena = provision.arena.allocator();
     switch (kind.*) {
         .header => {
             const bytes_count, const headers_end = blk: {
@@ -16,13 +17,21 @@ pub fn request(
                 );
                 break :blk .{ res.bytes_count, res.headers_end };
             };
-            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
-                return .{ .respond = .close };
+            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize()) {
+                const respond = provision.response.apply(.{
+                    .status = .@"Content Too Large",
+                    .mime = .JSON,
+                    .body = core.json(arena, .{
+                        .err = "413 | Content Too Large",
+                    }),
+                });
+                return .{ .respond = respond };
+            }
 
             const full_len = provision.zc_recv_buffer.len();
             const begin = full_len - bytes_count;
 
-            try provision.request.parse(
+            provision.request.parse(
                 rt.gpa,
                 provision.zc_recv_buffer.subslice(
                     .{ .start = begin, .end = begin + headers_end },
@@ -31,8 +40,62 @@ pub fn request(
                     .request_bytes_max = config.request_size_max,
                     .request_uri_bytes_max = config.request_uri_size_max,
                     .cookie_size_max = config.cookie_size_max,
+                    .header_fields_count_max = config.header_fields_count_max,
                 },
-            );
+            ) catch |err| switch (err) {
+                error.InvalidMethod => unreachable,
+                error.ContentTooLarge => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"Content Too Large",
+                        .mime = .JSON,
+                        .body = core.json(arena, .{
+                            .err = "413 | Request header size too large",
+                        }),
+                    });
+                    return .{ .respond = respond };
+                },
+                error.HeadersTooMany => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"Request Header Fields Too Large",
+                        .mime = .JSON,
+                        .body = core.json(arena, .{
+                            .err = "431 | Too Many Headers in Request",
+                        }),
+                    });
+                    return .{ .respond = respond };
+                },
+                error.InvalidURI, error.MalformedRequest => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"Bad Request",
+                        .mime = .JSON,
+                        .body = core.json(arena, .{
+                            .err = "400 | Malformed Request",
+                        }),
+                    });
+                    return .{ .respond = respond };
+                },
+                error.URITooLong => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"URI Too Long",
+                        .mime = .JSON,
+                        .body = core.json(arena, .{
+                            .err = "414 | URI Too Long",
+                        }),
+                    });
+                    return .{ .respond = respond };
+                },
+                error.UnSupportedHTTPVersion => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"HTTP Version Not Supported",
+                        .mime = .JSON,
+                        .body = core.json(arena, .{
+                            .err = "505 | HTTP Version Not Supported",
+                        }),
+                    });
+                    return .{ .respond = respond };
+                },
+                error.OutOfMemory => return error.OutOfMemory,
+            };
 
             const secure_info = secure.info();
             log.info("rt{d} - \"{t} {s}\" {s} ({s})", .{
@@ -45,24 +108,32 @@ pub fn request(
 
             const content_length_str = provision.request.headers.get(
                 "Content-Length",
-            ) orelse {
-                return .{ .handler = {} };
+            ) orelse return .{ .handler = {} };
+
+            // https://datatracker.ietf.org/doc/html/rfc9112#name-message-body
+            if (!provision.request.expectBody()) return .{
+                .respond = provision.response.apply(.{
+                    .status = .@"Bad Request",
+                    .mime = .JSON,
+                    .body = core.json(arena, .{
+                        .err = "Body expected only on a GET|HEAD|DELETE|CONNECT|OPTIONS|TRACE request",
+                    }),
+                }),
             };
-            const content_length = try std.fmt.parseUnsigned(
+
+            const content_length = std.fmt.parseUnsigned(
                 usize,
                 content_length_str,
                 10,
-            );
+            ) catch unreachable;
             log.debug("content length={d}", .{content_length});
 
-            if (provision.request.expect_body() and content_length != 0) return .{
-                .request = .{
-                    .body = .{
-                        .received_bytes = full_len - header_end_index,
-                        .content_length = content_length,
-                    },
+            if (content_length != 0) return .{ .request = .{
+                .body = .{
+                    .received_bytes = full_len - headers_end,
+                    .content_length = content_length,
                 },
-            } else return .{ .handler = {} };
+            } } else return .{ .handler = {} }; // empty body
         },
         .body => |*body| {
             if (body.received_bytes == body.content_length) {
@@ -135,11 +206,23 @@ pub fn handler(
         provision.request.method.?,
     ) orelse {
         provision.response.headers.clearRetainingCapacity();
-        provision.response.status = .@"Method Not Allowed";
-        provision.response.mime = .TEXT;
-        provision.response.body = null;
+        const methods = routing.route.allowed(provision.arena.allocator());
 
-        return .{ .respond = .responding };
+        const arena = provision.arena.allocator();
+        const respond = provision.response.apply(.{
+            .status = .@"Method Not Allowed",
+            .mime = .JSON,
+            .body = core.json(arena, .{
+                .err = try arena.print(
+                    "No handler registered for {t} method",
+                    .{provision.request.method.?},
+                ),
+            }),
+            .headers = &.{
+                .{ "Allow", methods },
+            },
+        });
+        return .{ .respond = respond };
     };
 
     const ctx: http.Context = .{
@@ -180,9 +263,9 @@ pub fn handler(
         else
             "";
 
-        break :respond try provision.response.apply(.{
+        break :respond provision.response.apply(.{
             .status = .@"Internal Server Error",
-            .mime = .TEXT,
+            .mime = .JSON,
             .body = body,
         });
     };
@@ -283,6 +366,7 @@ const builtin = @import("builtin");
 
 const zzz = @import("zzz");
 const http = zzz.http;
+const core = zzz.core;
 const Router = http.Router;
 const Route = Router.Route;
 const Middleware = Router.Middleware;

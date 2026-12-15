@@ -1,9 +1,23 @@
+const std = @import("std");
+
 pub const Args = @import("core/Args.zig").Args;
 pub const Pseudoslice = @import("core/Pseudoslice.zig");
 pub const Storage = @import("core/Storage.zig");
 
 pub fn Pair(comptime A: type, comptime B: type) type {
     return struct { A, B };
+}
+
+pub fn json(gpa: std.mem.Allocator, value: anytype) []const u8 {
+    return gpa.print("{f}", .{
+        std.json.fmt(value, .{
+            .whitespace = .indent_2,
+            .emit_null_optional_fields = true,
+            .emit_strings_as_arrays = false,
+            .emit_nonportable_numbers_as_strings = false,
+            .escape_unicode = false,
+        }),
+    }) catch @panic("OoM");
 }
 
 pub const Size = enum(u32) {
@@ -42,5 +56,5 @@ pub const Size = enum(u32) {
 };
 
 test {
-    @import("std").testing.refAllDecls(@This());
+    std.testing.refAllDecls(@This());
 }

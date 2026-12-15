@@ -14,8 +14,10 @@ fn hello_world(ctx: *const http.Context, _: void) !http.Respond {
 
     return ctx.response.apply(.{
         .status = .OK,
-        .mime = .HTML,
-        .body = "Hello, world!",
+        .mime = .JSON,
+        .body =
+        \\{"msg": "Hello, world!"}
+        ,
         .headers = &headers,
     });
 }
