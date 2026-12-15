@@ -3,20 +3,34 @@
 pub const Queries = @This();
 
 arena_state: ArenaAllocator.State,
-map: std.StringHashMapUnmanaged([]const u8),
+map: std.hash_map.String([]const u8),
 
 pub fn init(gpa: mem.Allocator, config: Config) OoM!Queries {
     var new: Queries = .{
         .arena_state = .init,
         .map = .empty,
     };
-    var arena_alloc = new.arena_state.promote(gpa);
-    defer new.arena_state = arena_alloc.state;
 
-    try new.map.ensureTotalCapacity(
-        arena_alloc.allocator(),
-        config.queries_count_max,
-    );
+    var arena_alloc = new.arena_state.promote(gpa);
+    {
+        // Zig doesn't allow updating `new.arena_state` through defer on return, because
+        // when return is hit, the value of the `new` variable is set in stone at it
+        // result location. So though defer updates the initial copy of `new` which is
+        // in some section of the local stack memory, this change isn't reflected in the
+        // return value's result location copy so it remains unchanged .ie (defer isn't
+        // allowed to change the return value of a function). So we instead create a new
+        // scope where allocations happen and the arena allocator state changes, so that
+        // on defer from this scope, `new.arena_state` is updated with the latest arena
+        // state ensuring that on return, the return result location has the latest copy
+        defer new.arena_state = arena_alloc.state;
+
+        try new.map.ensureTotalCapacity(
+            arena_alloc.allocator(),
+            config.queries_count_max,
+        );
+        errdefer new.map.deinit(arena_alloc.allocator());
+    }
+
     return new;
 }
 
