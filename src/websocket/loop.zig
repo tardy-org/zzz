@@ -254,7 +254,7 @@ pub fn handler(
         break :respond provision.handshake.response.apply(.{
             .status = .@"Internal Server Error",
             .mime = .JSON,
-            .body = body,
+            .body = core.json(ctx.arena, .{ .err = body }),
         });
     };
 

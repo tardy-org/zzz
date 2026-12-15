@@ -256,14 +256,14 @@ pub fn handler(
         // If in Debug Mode, we will return the error name. In other modes,
         // we won't to avoid leaking implemenation details.
         const body = if (comptime builtin.mode == .debug)
-            '"' ++ @errorName(err) ++ '"'
+            @errorName(err)
         else
             "";
 
         break :respond provision.response.apply(.{
             .status = .@"Internal Server Error",
             .mime = .JSON,
-            .body = body,
+            .body = core.json(ctx.arena, .{ .err = body }),
         });
     };
 
