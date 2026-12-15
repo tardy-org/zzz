@@ -45,7 +45,7 @@ pub const Compression = enum {
 };
 
 pub const Error = error{
-    TooManyHeaders,
+    HeadersTooMany,
     ContentTooLarge,
     MalformedRequest,
     InvalidMethod,
@@ -54,13 +54,12 @@ pub const Error = error{
     UnSupportedHTTPVersion,
 };
 
-// TODO: make this function testable by isolating the recv syscall
 pub fn recvAll(
     rt_: *zzz.tardy.Runtime,
     transport: *zzz.Secsock,
     zc_buf: *zzz.tardy.core.ZeroCopy(u8),
     config: *const zzz.Config,
-) !struct { byte_count: usize, header_end: usize } {
+) !struct { bytes_count: usize, headers_end: usize } {
     const end_marker = "\r\n\r\n";
 
     var total_recv: usize = 0;
@@ -89,7 +88,7 @@ pub fn recvAll(
         total_recv += count;
         zc_buf.mark_written(count);
 
-        if (mem.findLast(
+        if (mem.find(
             u8,
             recv_slice[0..count],
             end_marker,
@@ -99,10 +98,11 @@ pub fn recvAll(
                 .{total_recv},
             );
 
-            const body_recv = count - header_end_index;
+            const body_recv = count - (header_end_index + end_marker.len);
+            const headers_end = total_recv - body_recv;
             return .{
-                .byte_count = total_recv,
-                .header_end = total_recv - body_recv,
+                .bytes_count = total_recv,
+                .headers_end = headers_end,
             };
         }
     }

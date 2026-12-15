@@ -7,25 +7,25 @@ pub fn request(
 ) !http.Server.State {
     switch (kind.*) {
         .header => {
-            const recv_byte_count, const header_end_index = blk: {
+            const bytes_count, const headers_end = blk: {
                 const res = try http.recvAll(
                     rt,
                     secure,
                     &provision.zc_recv_buffer,
                     &config,
                 );
-                break :blk .{ res.byte_count, res.header_end };
+                break :blk .{ res.bytes_count, res.headers_end };
             };
             if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
                 return .{ .respond = .close };
 
             const full_len = provision.zc_recv_buffer.len();
-            const begin = full_len - recv_byte_count;
+            const begin = full_len - bytes_count;
 
             try provision.request.parse(
                 rt.gpa,
                 provision.zc_recv_buffer.subslice(
-                    .{ .start = begin, .end = begin + header_end_index },
+                    .{ .start = begin, .end = begin + headers_end },
                 ),
                 .{
                     .request_bytes_max = config.request_size_max,
