@@ -5,7 +5,6 @@ pub fn request(
     config: zzz.Config,
     kind: *http.Server.Request,
 ) !http.Server.State {
-    const arena = provision.arena.allocator();
     switch (kind.*) {
         .header => {
             const bytes_count, const headers_end = blk: {
@@ -17,16 +16,14 @@ pub fn request(
                 );
                 break :blk .{ res.bytes_count, res.headers_end };
             };
-            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize()) {
-                const respond = provision.response.apply(.{
+            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
+                return .{ .respond = provision.response.apply(.{
                     .status = .@"Content Too Large",
                     .mime = .JSON,
-                    .body = core.json(arena, .{
-                        .err = "413 | Content Too Large",
-                    }),
-                });
-                return .{ .respond = respond };
-            }
+                    .body =
+                    \\{"err" : "413 | Request Too Large"}
+                    ,
+                }) };
 
             const full_len = provision.zc_recv_buffer.len();
             const begin = full_len - bytes_count;
@@ -48,9 +45,9 @@ pub fn request(
                     const respond = provision.response.apply(.{
                         .status = .@"Content Too Large",
                         .mime = .JSON,
-                        .body = core.json(arena, .{
-                            .err = "413 | Request header size too large",
-                        }),
+                        .body =
+                        \\{"err" : "413 | Request header size too large"}
+                        ,
                     });
                     return .{ .respond = respond };
                 },
@@ -58,9 +55,9 @@ pub fn request(
                     const respond = provision.response.apply(.{
                         .status = .@"Request Header Fields Too Large",
                         .mime = .JSON,
-                        .body = core.json(arena, .{
-                            .err = "431 | Too Many Headers in Request",
-                        }),
+                        .body =
+                        \\{"err" : "431 | Too Many Headers in Request"}
+                        ,
                     });
                     return .{ .respond = respond };
                 },
@@ -68,9 +65,9 @@ pub fn request(
                     const respond = provision.response.apply(.{
                         .status = .@"Bad Request",
                         .mime = .JSON,
-                        .body = core.json(arena, .{
-                            .err = "400 | Malformed Request",
-                        }),
+                        .body =
+                        \\{"err" : "400 | Malformed Request"}
+                        ,
                     });
                     return .{ .respond = respond };
                 },
@@ -78,9 +75,9 @@ pub fn request(
                     const respond = provision.response.apply(.{
                         .status = .@"URI Too Long",
                         .mime = .JSON,
-                        .body = core.json(arena, .{
-                            .err = "414 | URI Too Long",
-                        }),
+                        .body =
+                        \\{"err" : "414 | URI Too Long"}
+                        ,
                     });
                     return .{ .respond = respond };
                 },
@@ -88,9 +85,9 @@ pub fn request(
                     const respond = provision.response.apply(.{
                         .status = .@"HTTP Version Not Supported",
                         .mime = .JSON,
-                        .body = core.json(arena, .{
-                            .err = "505 | HTTP Version Not Supported",
-                        }),
+                        .body =
+                        \\{"err" : "505 | HTTP Version Not Supported"}
+                        ,
                     });
                     return .{ .respond = respond };
                 },
@@ -115,9 +112,9 @@ pub fn request(
                 .respond = provision.response.apply(.{
                     .status = .@"Bad Request",
                     .mime = .JSON,
-                    .body = core.json(arena, .{
-                        .err = "Body expected only on a GET|HEAD|DELETE|CONNECT|OPTIONS|TRACE request",
-                    }),
+                    .body =
+                    \\{"err" : "Body expected only on a GET|HEAD|DELETE|CONNECT|OPTIONS|TRACE request"}
+                    ,
                 }),
             };
 
@@ -259,7 +256,7 @@ pub fn handler(
         // If in Debug Mode, we will return the error name. In other modes,
         // we won't to avoid leaking implemenation details.
         const body = if (comptime builtin.mode == .debug)
-            @errorName(err)
+            '"' ++ @errorName(err) ++ '"'
         else
             "";
 
@@ -299,7 +296,7 @@ pub fn response(
                 rt.gpa,
                 config.recv_buffer_size.Usize(),
             );
-            const pseudo: zzz.core.Pseudoslice = .init(
+            const pseudo: core.Pseudoslice = .init(
                 headers,
                 body,
                 recv_slice,

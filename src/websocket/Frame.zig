@@ -61,7 +61,7 @@ pub fn init(payload_buf: []u8, option: Option, config: zzz.Config) Frame {
     };
 }
 
-pub fn apply(response: *Frame, into: Option) !zzz.http.Respond {
+pub fn apply(response: *Frame, into: Option) zzz.http.Respond {
     debug.assert(into.masking_key == null);
 
     const payload_len, const payload_category = lenCategory(into);

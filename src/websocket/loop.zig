@@ -25,7 +25,13 @@ pub fn handshake(
     provision.zc_recv_buffer.mark_written(byte_count);
 
     if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
-        return .{ .respond = .close };
+        return .{ .respond = provision.response.apply(.{
+            .status = .@"Content Too Large",
+            .mime = .JSON,
+            .body =
+            \\{ "err" :  "413 | Request Too Large"}
+            ,
+        }) };
 
     const end_marker = "\r\n\r\n";
     if (!mem.endsWith(
@@ -33,10 +39,12 @@ pub fn handshake(
         handshake_buf[0..byte_count],
         end_marker,
     )) {
-        const respond = try provision.handshake.response.apply(.{
+        const respond = provision.response.apply(.{
             .status = .@"Bad Request",
-            .mime = .TEXT,
-            .body = "Check if using https/http incorrectly in the request.\n",
+            .mime = .JSON,
+            .body =
+            \\{"err" : "400 | Malformed Request"}
+            ,
         });
         return .{ .respond = respond };
     }
@@ -183,12 +191,24 @@ pub fn handler(
     const handler_: Route.Handler.WithData = routing.route.handler(
         provision.handshake.request.method.?,
     ) orelse {
-        provision.handshake.response.headers.clearRetainingCapacity();
-        provision.handshake.response.status = .@"Method Not Allowed";
-        provision.handshake.response.mime = .TEXT;
-        provision.handshake.response.body = null;
+        provision.response.headers.clearRetainingCapacity();
+        const methods = routing.route.allowed(provision.arena.allocator());
 
-        return .{ .respond = .responding };
+        const arena = provision.arena.allocator();
+        const respond = provision.response.apply(.{
+            .status = .@"Method Not Allowed",
+            .mime = .JSON,
+            .body = core.json(arena, .{
+                .err = try arena.print(
+                    "No handler registered for {t} method",
+                    .{provision.handshake.request.method.?},
+                ),
+            }),
+            .headers = &.{
+                .{ "Allow", methods },
+            },
+        });
+        return .{ .respond = respond };
     };
 
     const ctx: http.Context = .{
@@ -227,13 +247,13 @@ pub fn handler(
         // If in Debug Mode, we will return the error name. In other modes,
         // we won't to avoid leaking implemenation details.
         const body = if (comptime builtin.mode == .debug)
-            @errorName(err)
+            '"' ++ @errorName(err) ++ '"'
         else
             "";
 
-        break :respond try provision.handshake.response.apply(.{
+        break :respond provision.handshake.response.apply(.{
             .status = .@"Internal Server Error",
-            .mime = .TEXT,
+            .mime = .JSON,
             .body = body,
         });
     };
@@ -305,11 +325,12 @@ const debug = std.debug;
 const builtin = @import("builtin");
 
 const zzz = @import("zzz");
+const core = zzz.core;
 const http = zzz.http;
 const Router = http.Router;
 const Route = Router.Route;
 const Middleware = Router.Middleware;
 
+const Frame = @import("Frame.zig");
 const handshaker = @import("handshake.zig");
 const Server = @import("Server.zig");
-const Frame = @import("Frame.zig");
