@@ -1,4 +1,11 @@
 const Tardy = tardy.Tardy(.auto);
+pub const std_options: std.Options = .{
+    .log_level = switch (@import("builtin").optimize) {
+        .debug => .debug,
+        .safe => .info,
+        else => .err,
+    },
+};
 
 fn hello_world(ctx: *const http.Context, _: void) !http.Respond {
     const headers: [1][2][]const u8 = .{
@@ -46,18 +53,17 @@ pub fn main(init: std.process.Init) !void {
     try t.entry(
         params,
         struct {
-            fn entry(rt: *tardy.Runtime, p: EntryParams) !void {
+            fn start(rt: *tardy.Runtime, p: EntryParams) !void {
                 var server: http.Server = .init(.{
                     .stack_size = .@"64KiB",
-                    .socket_buffer_size = .@"2KiB",
-                    .max_keepalive_count = null,
-                    .max_connection_count = 16,
+                    .recv_buffer_size = .Bytes(640),
+                    .keepalive_count_max = null,
+                    .connection_count_max = 16,
                 });
 
                 try server.serve(rt, p.router, p.tls);
-                defer server.deinit();
             }
-        }.entry,
+        }.start,
     );
 }
 

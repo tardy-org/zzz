@@ -36,6 +36,5 @@ test "http.Headers: Add Stuff" {
 
 const std = @import("std");
 const mem = std.mem;
-const array_hash_map = std.array_hash_map;
 const ascii = std.ascii;
 const testing = std.testing;

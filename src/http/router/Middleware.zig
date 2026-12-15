@@ -32,11 +32,9 @@ pub const Next = struct {
             const middleware = next.middlewares[0];
             next.middlewares = next.middlewares[1..];
             return try middleware.func(next, middleware.args);
-        } else return try next.handler.handler_fn(next.ctx, next.handler.args);
+        } else return try next.handler.func(next.ctx, next.handler.args);
     }
 };
-
-pub const Fn = *const fn (*Next, core.Args) anyerror!Respond;
 
 pub fn TypedFn(comptime T: type) type {
     return *const fn (*Next, T) anyerror!Respond;
@@ -45,6 +43,8 @@ pub fn TypedFn(comptime T: type) type {
 pub const WithData = struct {
     func: Fn,
     args: core.Args,
+
+    pub const Fn = *const fn (*Next, core.Args) anyerror!Respond;
 };
 
 const log = std.log.scoped(.@"zzz/router/middleware");

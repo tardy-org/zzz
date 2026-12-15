@@ -4,7 +4,7 @@
 [![Discord](https://img.shields.io/discord/1294761432922980392?logo=discord)](https://discord.gg/HNEszT7qSR)
 
 ## Installing
-For in development zzz which uses [tardy/main](https://github.com/tardy-org/tardy/tree/main/), [secsock/main](https://github.com/tardy-org/secsock/tree/main/)  and Zig `0.18.0-dev.738+ae9a8acc7`
+For in development zzz which uses [tardy/main](https://github.com/tardy-org/tardy/tree/main/), [secsock/main](https://github.com/tardy-org/secsock/tree/main/)  and Zig `0.18.0-dev.1708+99ab0934a`
 
 ```elvish
 zig fetch --save 'git+https://github.com/tardy-org/zzz?ref=main#commit_hash'
@@ -12,9 +12,9 @@ zig fetch --save 'git+https://github.com/tardy-org/zzz?ref=main#commit_hash'
 
 **Else**
 
-Latest Release: `v0.3.4` which uses [tardy](https://github.com/tardy-org/tardy) `v0.3.3`, [secsock](https://github.com/tardy-org/secsock) `v0.1.3` and Zig `0.17.0`
+Latest Release: `v0.3.5` which uses [tardy](https://github.com/tardy-org/tardy) `v0.3.3`, [secsock](https://github.com/tardy-org/secsock) `v0.1.3` and Zig `0.17.0`
 ```elvish
-zig fetch --save 'git+https://github.com/tardy-org/zzz#v0.3.4'
+zig fetch --save 'git+https://github.com/tardy-org/zzz#v0.3.5'
 ```
 
 You can then add the dependency in your `build.zig` file:
@@ -25,6 +25,16 @@ const zzz = b.dependency("zzz", .{
 }).module("zzz");
 
 exe.root_module.addImport(zzz);
+```
+
+## Fuzzing the Server
+```elvish
+✗  podman run -it --rm ^
+  -v (pwd)/autobahn/config:/config ^
+  -v (pwd)/autobahn/reports:/reports ^
+  --network host ^
+  docker.io/crossbario/autobahn-testsuite ^
+  wstest -m fuzzingclient -s config/fuzzingclient.json
 ```
 
 ## zzz?

@@ -13,6 +13,8 @@ pub const empty: Storage = .{
 
 pub fn deinit(storage: *Storage, gpa: mem.Allocator) void {
     var arena_alloc = storage.arena_state.promote(gpa);
+    defer storage.arena_state = arena_alloc.state;
+
     storage.map.deinit(arena_alloc.allocator());
     arena_alloc.deinit();
 }

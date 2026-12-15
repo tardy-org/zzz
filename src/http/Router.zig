@@ -19,16 +19,16 @@ pub fn deinit(router: *Router, gpa: mem.Allocator) void {
     router.routes.deinit(gpa);
 }
 
-pub fn get_bundle_from_host(
+pub fn routingInfo(
     router: *const Router,
     gpa: mem.Allocator,
     path: []const u8,
     captures: []Trie.Capture,
     queries: *http.Queries,
 ) !Trie.Bundle {
-    queries.clearRetainingCapacity();
+    queries.clear(gpa);
 
-    return try router.routes.get_bundle(
+    return try router.routes.bundle(
         gpa,
         path,
         captures,
@@ -40,7 +40,6 @@ pub fn get_bundle_from_host(
         ),
         .captures = captures[0..],
         .queries = queries,
-        .duped = &.{},
     };
 }
 
@@ -62,9 +61,13 @@ pub const default_not_found_handler = struct {
         response.mime = .TEXT;
         response.body = "404 | Not Found";
 
-        return .standard;
+        return .responding;
     }
 }.notFound;
+
+test {
+    std.testing.refAllDecls(@This());
+}
 
 const log = std.log.scoped(.@"zzz/http/router");
 
@@ -77,6 +80,7 @@ const Context = http.Context;
 const Mime = http.Mime;
 const Request = http.Request;
 const Respond = http.Respond;
+
 pub const FsDir = @import("router/FsDir.zig");
 pub const Middleware = @import("router/Middleware.zig");
 pub const Route = @import("router/Route.zig");
