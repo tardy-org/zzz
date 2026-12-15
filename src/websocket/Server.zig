@@ -222,8 +222,12 @@ fn initProvision(
 ) !void {
     provision.initalized = true;
 
-    provision.queries = .empty;
     provision.storage = .empty;
+
+    provision.queries = try .init(gpa, .{
+        .queries_count_max = config.queries_count_max,
+    });
+    errdefer provision.queries.deinit(gpa);
 
     provision.protocals = .empty;
     provision.extensions = .empty;
