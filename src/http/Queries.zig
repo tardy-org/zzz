@@ -5,10 +5,20 @@ pub const Queries = @This();
 arena_state: ArenaAllocator.State,
 map: std.StringHashMapUnmanaged([]const u8),
 
-pub const empty: Queries = .{
-    .arena_state = .init,
-    .map = .empty,
-};
+pub fn init(gpa: mem.Allocator, config: Config) OoM!Queries {
+    var new: Queries = .{
+        .arena_state = .init,
+        .map = .empty,
+    };
+    var arena_alloc = new.arena_state.promote(gpa);
+    defer new.arena_state = arena_alloc.state;
+
+    try new.map.ensureTotalCapacity(
+        arena_alloc.allocator(),
+        config.queries_count_max,
+    );
+    return new;
+}
 
 pub fn deinit(queries: *Queries, gpa: mem.Allocator) void {
     var arena_alloc = queries.arena_state.promote(gpa);
@@ -28,16 +38,10 @@ pub fn clear(queries: *Queries, gpa: mem.Allocator) void {
 
 pub fn put(
     queries: *Queries,
-    gpa: mem.Allocator,
     key: []const u8,
     value: []const u8,
-) !void {
-    var arena_alloc = queries.arena_state.promote(gpa);
-    defer queries.arena_state = arena_alloc.state;
-
-    const arena = arena_alloc.allocator();
-
-    try queries.map.put(arena, key, value);
+) void {
+    queries.map.putAssumeCapacity(key, value);
 }
 
 pub fn get(
@@ -102,14 +106,19 @@ pub fn urlDecoding(
         };
 
         // Later values will clobber earlier ones.
-        try queries.put(gpa, decoded_key, decoded_value);
+        queries.put(decoded_key, decoded_value);
     }
 }
+
+const Config = struct {
+    queries_count_max: u32,
+};
 
 const std = @import("std");
 const mem = std.mem;
 const debug = std.debug;
 const ArenaAllocator = std.heap.ArenaAllocator;
+const OoM = mem.Allocator.Error;
 
 const zzz = @import("zzz");
 const http = zzz.http;

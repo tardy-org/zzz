@@ -89,6 +89,10 @@ pub const Config = struct {
     ///
     /// Default: 8
     capture_count_max: u16 = 8,
+    /// Maximum number of Queries in a Route
+    ///
+    /// Default: 8
+    queries_count_max: u16 = 8,
     /// Number of times a Request-Response can happen with keep-alive.
     ///
     /// Setting this to `null` will set no limit.

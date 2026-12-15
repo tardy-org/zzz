@@ -233,9 +233,12 @@ fn initProvision(
 ) !void {
     provision.initalized = true;
 
-    // TODO: add queries_count_max Config option
-    provision.queries = .empty;
     provision.storage = .empty;
+
+    provision.queries = try .init(gpa, .{
+        .queries_count_max = config.queries_count_max,
+    });
+    errdefer provision.queries.deinit(gpa);
 
     provision.request = try .init(gpa, .{
         .header_fields_count_max = config.header_fields_count_max,
