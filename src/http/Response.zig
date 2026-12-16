@@ -31,16 +31,12 @@ pub fn deinit(response: *Response, gpa: mem.Allocator) void {
     response.headers.deinit(gpa);
 }
 
-pub fn apply(response: *Response, into: Fields) !http.Respond {
-    const ctx: *const http.Context = @fieldParentPtr(
-        "response",
-        &response,
-    );
+pub fn apply(response: *Response, into: Fields) http.Respond {
     response.status = into.status;
     response.mime = into.mime;
     response.body = into.body;
     for (into.headers) |pair|
-        try response.headers.put(ctx.arena, pair[0], pair[1]);
+        response.headers.putAssumeCapacity(pair[0], pair[1]);
     return .responding;
 }
 

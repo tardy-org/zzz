@@ -7,50 +7,92 @@ pub fn request(
 ) !http.Server.State {
     switch (kind.*) {
         .header => {
-            const recv_count = try http.recv_all(
-                rt,
-                secure,
-                &provision.zc_recv_buffer,
-                &config,
-            );
+            const bytes_count, const headers_end = blk: {
+                const res = try http.recvAll(
+                    rt,
+                    secure,
+                    &provision.zc_recv_buffer,
+                    &config,
+                );
+                break :blk .{ res.bytes_count, res.headers_end };
+            };
             if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
-                return .{ .respond = .close };
-
-            const end_marker = "\r\n\r\n";
-            const begin = provision.zc_recv_buffer.len() - recv_count;
-
-            if (!mem.endsWith(u8, provision.zc_recv_buffer.subslice(.{
-                .start = begin,
-            }), end_marker)) {
-                const respond = try provision.response.apply(.{
-                    .status = .@"Bad Request",
+                return .{ .respond = provision.response.apply(.{
+                    .status = .@"Content Too Large",
                     .mime = .JSON,
-                    // TODO: maybe rt should have an `arena` and `gpa`
-                    .body = try rt.gpa.print("{f}", .{
-                        std.json.fmt(
-                            struct { msg: []const u8 }{
-                                .msg = "Check if using https/http incorrectly in the request.",
-                            },
-                            .{},
-                        ),
-                    }),
-                });
-                return .{ .respond = respond };
-            }
+                    .body =
+                    \\{"err" : "413 | Request Too Large"}
+                    ,
+                }) };
 
-            const end = provision.zc_recv_buffer.len();
+            const full_len = provision.zc_recv_buffer.len();
+            const begin = full_len - bytes_count;
 
-            try provision.request.parse(
+            provision.request.parse(
                 rt.gpa,
                 provision.zc_recv_buffer.subslice(
-                    .{ .end = end },
+                    .{ .start = begin, .end = begin + headers_end },
                 ),
                 .{
                     .request_bytes_max = config.request_size_max,
                     .request_uri_bytes_max = config.request_uri_size_max,
                     .cookie_size_max = config.cookie_size_max,
+                    .header_fields_count_max = config.header_fields_count_max,
                 },
-            );
+            ) catch |err| switch (err) {
+                error.InvalidMethod => unreachable,
+                error.ContentTooLarge => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"Content Too Large",
+                        .mime = .JSON,
+                        .body =
+                        \\{"err" : "413 | Request header size too large"}
+                        ,
+                    });
+                    return .{ .respond = respond };
+                },
+                error.HeadersTooMany => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"Request Header Fields Too Large",
+                        .mime = .JSON,
+                        .body =
+                        \\{"err" : "431 | Too Many Headers in Request"}
+                        ,
+                    });
+                    return .{ .respond = respond };
+                },
+                error.InvalidURI, error.MalformedRequest => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"Bad Request",
+                        .mime = .JSON,
+                        .body =
+                        \\{"err" : "400 | Malformed Request"}
+                        ,
+                    });
+                    return .{ .respond = respond };
+                },
+                error.URITooLong => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"URI Too Long",
+                        .mime = .JSON,
+                        .body =
+                        \\{"err" : "414 | URI Too Long"}
+                        ,
+                    });
+                    return .{ .respond = respond };
+                },
+                error.UnSupportedHTTPVersion => {
+                    const respond = provision.response.apply(.{
+                        .status = .@"HTTP Version Not Supported",
+                        .mime = .JSON,
+                        .body =
+                        \\{"err" : "505 | HTTP Version Not Supported"}
+                        ,
+                    });
+                    return .{ .respond = respond };
+                },
+                error.OutOfMemory => return error.OutOfMemory,
+            };
 
             const secure_info = secure.info();
             log.info("rt{d} - \"{t} {s}\" {s} ({s})", .{
@@ -63,44 +105,64 @@ pub fn request(
 
             const content_length_str = provision.request.headers.get(
                 "Content-Length",
-            ) orelse {
-                return .{ .handler = {} };
+            ) orelse return .{ .handler = {} };
+
+            // https://datatracker.ietf.org/doc/html/rfc9112#name-message-body
+            if (!provision.request.expectBody()) return .{
+                .respond = provision.response.apply(.{
+                    .status = .@"Bad Request",
+                    .mime = .JSON,
+                    .body =
+                    \\{"err" : "Body expected only on a GET|HEAD|DELETE|CONNECT|OPTIONS|TRACE request"}
+                    ,
+                }),
             };
-            const content_length = try std.fmt.parseUnsigned(
+
+            const content_length = std.fmt.parseUnsigned(
                 usize,
                 content_length_str,
                 10,
-            );
+            ) catch unreachable;
             log.debug("content length={d}", .{content_length});
 
-            if (provision.request.expect_body() and content_length != 0) return .{
-                .request = .{
-                    .body = .{
-                        // TODO: this seems like a vestiage for the past
-                        // investigate and remove it if found not useful
-                        .current_length = provision.zc_recv_buffer.len() - end,
-                        .content_length = content_length,
-                    },
+            if (content_length != 0) return .{ .request = .{
+                .body = .{
+                    .received_bytes = full_len - headers_end,
+                    .content_length = content_length,
                 },
-            } else return .{ .handler = {} };
+            } } else return .{ .handler = {} }; // empty body
         },
-        .body => |*info| {
-            if (info.current_length == info.content_length) {
+        .body => |*body| {
+            if (body.received_bytes == body.content_length) {
                 provision.request.body = provision.zc_recv_buffer.subslice(
                     .{
-                        .start = provision.zc_recv_buffer.len() - info.content_length,
+                        .start = provision.zc_recv_buffer.len() - body.received_bytes,
                     },
                 );
 
                 return .{ .handler = {} };
             }
 
+            const bytes_remaining = body.content_length - body.received_bytes;
+
+            if (provision.zc_recv_buffer.len() + bytes_remaining >
+                config.request_size_max.Usize())
+            {
+                log.warn(
+                    "request=>body: Receiving a body of size {Bi} while increase in memory buffers beyound config.request_size_max:{Bi}",
+                    .{ bytes_remaining, config.request_size_max.Usize() },
+                );
+                return .{ .respond = .close };
+            }
+
+            // We use `config.recv_buffer_size.Usize()` instead of `bytes_remaining`
+            // so that we amortize potential memory syscalls
             const recv_slice = try provision.zc_recv_buffer.get_write_area(
                 rt.gpa,
                 config.recv_buffer_size.Usize(),
             );
 
-            const recv_count = secure.recv(
+            const bytes_count = secure.recv(
                 rt,
                 recv_slice,
             ) catch |e| switch (e) {
@@ -113,13 +175,11 @@ pub fn request(
                     return .{ .respond = .close };
                 },
             };
-            provision.zc_recv_buffer.mark_written(recv_count);
+            provision.zc_recv_buffer.mark_written(bytes_count);
 
-            if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
-                return .{ .respond = .close };
-
-            info.current_length += recv_count;
-            debug.assert(info.current_length <= info.content_length);
+            debug.assert(bytes_remaining == bytes_count);
+            body.received_bytes += bytes_count;
+            debug.assert(body.received_bytes == body.content_length);
 
             return .{ .handler = {} };
         },
@@ -143,11 +203,23 @@ pub fn handler(
         provision.request.method.?,
     ) orelse {
         provision.response.headers.clearRetainingCapacity();
-        provision.response.status = .@"Method Not Allowed";
-        provision.response.mime = .TEXT;
-        provision.response.body = null;
+        const methods = routing.route.allowed(provision.arena.allocator());
 
-        return .{ .respond = .responding };
+        const arena = provision.arena.allocator();
+        const respond = provision.response.apply(.{
+            .status = .@"Method Not Allowed",
+            .mime = .JSON,
+            .body = core.json(arena, .{
+                .err = try arena.print(
+                    "No handler registered for {t} method",
+                    .{provision.request.method.?},
+                ),
+            }),
+            .headers = &.{
+                .{ "Allow", methods },
+            },
+        });
+        return .{ .respond = respond };
     };
 
     const ctx: http.Context = .{
@@ -188,10 +260,10 @@ pub fn handler(
         else
             "";
 
-        break :respond try provision.response.apply(.{
+        break :respond provision.response.apply(.{
             .status = .@"Internal Server Error",
-            .mime = .TEXT,
-            .body = body,
+            .mime = .JSON,
+            .body = core.json(ctx.arena, .{ .err = body }),
         });
     };
 
@@ -224,7 +296,7 @@ pub fn response(
                 rt.gpa,
                 config.recv_buffer_size.Usize(),
             );
-            const pseudo: zzz.core.Pseudoslice = .init(
+            const pseudo: core.Pseudoslice = .init(
                 headers,
                 body,
                 recv_slice,
@@ -291,6 +363,7 @@ const builtin = @import("builtin");
 
 const zzz = @import("zzz");
 const http = zzz.http;
+const core = zzz.core;
 const Router = http.Router;
 const Route = Router.Route;
 const Middleware = Router.Middleware;

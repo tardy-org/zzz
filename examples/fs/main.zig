@@ -10,7 +10,7 @@ fn homePage(ctx: *const http.Context, _: void) !http.Respond {
         \\ </html>
     ;
 
-    return try ctx.response.apply(.{
+    return ctx.response.apply(.{
         .status = .OK,
         .mime = .HTML,
         .body = body[0..],

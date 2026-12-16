@@ -45,7 +45,7 @@ pub const Compression = enum {
 };
 
 pub const Error = error{
-    TooManyHeaders,
+    HeadersTooMany,
     ContentTooLarge,
     MalformedRequest,
     InvalidMethod,
@@ -54,17 +54,19 @@ pub const Error = error{
     UnSupportedHTTPVersion,
 };
 
-pub fn recv_all(
+pub fn recvAll(
     rt_: *zzz.tardy.Runtime,
     transport: *zzz.Secsock,
     zc_buf: *zzz.tardy.core.ZeroCopy(u8),
-    conf: *const zzz.Config,
-) !usize {
-    var recv_count: usize = 0;
+    config: *const zzz.Config,
+) !struct { bytes_count: usize, headers_end: usize } {
+    const end_marker = "\r\n\r\n";
+
+    var total_recv: usize = 0;
     while (true) {
         const recv_slice = try zc_buf.get_write_area(
             rt_.gpa,
-            conf.recv_buffer_size.Usize(),
+            config.recv_buffer_size.Usize(),
         );
 
         const count = transport.recv(
@@ -74,7 +76,7 @@ pub fn recv_all(
             switch (err) {
                 // 0 is always waiting for I/O
                 // TODO: error.Closed has to be observable
-                error.Closed => return recv_count,
+                error.Closed => return error.Closed,
                 else => |e| {
                     log.err(
                         "request=>header: recv failed on socket | {t}",
@@ -83,21 +85,25 @@ pub fn recv_all(
                     return e;
                 },
             };
-        recv_count += count;
+        total_recv += count;
         zc_buf.mark_written(count);
 
-        if (mem.endsWith(
+        if (mem.find(
             u8,
             recv_slice[0..count],
-            "\r\n\r\n",
-        )) {
-            if (recv_count > conf.recv_buffer_size.Usize()) {
-                log.warn(
-                    "consider setting `config.recv_buffer_size` >= {Bi} to reduce memory pressure and make Server more efficient",
-                    .{recv_count},
-                );
-            }
-            return recv_count;
+            end_marker,
+        )) |header_end_index| {
+            if (total_recv > config.recv_buffer_size.Usize()) log.warn(
+                "consider setting `config.recv_buffer_size` >= {Bi} to reduce memory pressure and make Server more efficient",
+                .{total_recv},
+            );
+
+            const body_recv = count - (header_end_index + end_marker.len);
+            const headers_end = total_recv - body_recv;
+            return .{
+                .bytes_count = total_recv,
+                .headers_end = headers_end,
+            };
         }
     }
     unreachable;

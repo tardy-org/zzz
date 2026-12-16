@@ -55,8 +55,6 @@ pub fn parse(
         "\r\n",
     );
 
-    if (lines.peek() == null) return error.MalformedRequest;
-
     const request_line = lines.next().?;
 
     var chunks = mem.tokenizeScalar(
@@ -78,7 +76,7 @@ pub fn parse(
         return error.URITooLong;
 
     if (uri[0] != '/' and mem.find(u8, uri[0..4], "http") == null)
-        return error.MalformedRequest;
+        return error.InvalidURI;
     request.uri = uri;
 
     const version_string = chunks.next() orelse
@@ -93,11 +91,13 @@ pub fn parse(
     // There shouldn't be anything else.
     if (chunks.next() != null) return error.MalformedRequest;
 
-    var request_size_total: usize = request_line.len;
+    var request_header_size: usize = request_line.len;
+    var header_count: usize = 0;
     while (lines.next()) |header| : ({
-        request_size_total += header.len;
+        request_header_size += header.len;
+        header_count += 1;
     }) {
-        if (request_size_total > options.request_bytes_max.Usize())
+        if (request_header_size > options.request_bytes_max.Usize())
             return error.ContentTooLarge;
 
         // https://datatracker.ietf.org/doc/html/rfc9112#name-field-line-parsing
@@ -119,6 +119,7 @@ pub fn parse(
 
         if (value.len == 0) return error.MalformedRequest;
 
+        if (header_count > options.header_fields_count_max) return error.HeadersTooMany;
         // FIXME(bernardassan): when a key is repeated with values
         // https://datatracker.ietf.org/doc/html/rfc9110#name-field-lines-and-combined-fi
         request.headers.putAssumeCapacity(key, value);
@@ -133,7 +134,7 @@ pub fn parse(
 }
 
 /// Should this specific Request expect to capture a body.
-pub fn expect_body(request: *const Request) bool {
+pub fn expectBody(request: *const Request) bool {
     return switch (request.method orelse return false) {
         .POST, .PUT, .PATCH => true,
         .GET, .HEAD, .DELETE, .CONNECT, .OPTIONS, .TRACE => false,
@@ -159,6 +160,7 @@ test "Parse Request" {
         .request_bytes_max = .Bytes(64),
         .request_uri_bytes_max = .Bytes(1),
         .cookie_size_max = .Bytes(0),
+        .header_fields_count_max = 3,
     });
 
     try testing.expectEqual(.GET, request.method);
@@ -206,6 +208,7 @@ test "Expect ContentTooLong Error" {
             .request_bytes_max = .Bytes(42),
             .request_uri_bytes_max = .Bytes(34), // + /
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(
@@ -241,6 +244,7 @@ test "Expect URITooLong Error" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(32),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(error.URITooLong, err);
@@ -272,10 +276,11 @@ test "Expect Malformed when URI missing /" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(33),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(
-        error.MalformedRequest,
+        error.InvalidURI,
         err,
     );
 }
@@ -302,6 +307,7 @@ test "Expect Incorrect HTTP Version" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(1),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(
@@ -332,6 +338,7 @@ test "Malformed Request" {
             .request_bytes_max = .Bytes(64),
             .request_uri_bytes_max = .Bytes(1),
             .cookie_size_max = .Bytes(0),
+            .header_fields_count_max = 3,
         },
     );
     try testing.expectError(
@@ -344,6 +351,7 @@ const Options = struct {
     request_bytes_max: core.Size,
     request_uri_bytes_max: core.Size,
     cookie_size_max: core.Size,
+    header_fields_count_max: u32,
 };
 
 const Config = struct {

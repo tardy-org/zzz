@@ -45,16 +45,34 @@ pub const Config = struct {
     /// https://www.rfc-editor.org/info/rfc6265/#section-6.1
     /// Default: 25 .ie half the supported max cookies per domain
     cookies_count_max: u32 = 25,
-    /// Maximum size (in bytes) of the Request.
+    /// Maximum size (in bytes) of a Request body and its Receive buffer
+    /// after growing.
     /// https://stackoverflow.com/questions/2880722/can-http-post-be-limitless
     ///
-    /// Default: 1MiB
-    request_size_max: core.Size = .@"1MiB",
+    /// This should be multiples of `recv_zerocopy_size`
+    ///
+    /// Default: 2MiB
+    request_size_max: core.Size = .@"2MiB",
     /// Maximum size (in bytes) of the Request URI.
     /// https://stackoverflow.com/questions/417142/what-is-the-maximum-length-of-a-url-in-different-browsers
     ///
     /// Default: 2KiB
     request_uri_size_max: core.Size = .@"2KiB",
+    /// Total size of the `zc_recv_buffer` used for handling
+    /// a complete Request and Responds cycle.
+    ///
+    /// This should be multiples of `recv_buffer_size` idealy >= 3
+    ///
+    /// Default: 1MiB
+    recv_zerocopy_size: core.Size = .@"1MiB",
+    /// Size (in bytes) of the Recv buffer used per Send/Receive
+    /// This is mainly a concern when you are reading in large
+    /// requests before responding.
+    ///
+    /// Default: 256KiB
+    recv_buffer_size: core.Size = .@"256KiB",
+    /// Deprecated, use `recv_buffer_size`
+    socket_buffer_size: core.Size = .@"256KiB",
     /// Number of Maximum Concurrent Connections.
     ///
     /// This is applied PER runtime.
@@ -71,6 +89,10 @@ pub const Config = struct {
     ///
     /// Default: 8
     capture_count_max: u16 = 8,
+    /// Maximum number of Queries in a Route
+    ///
+    /// Default: 8
+    queries_count_max: u16 = 8,
     /// Number of times a Request-Response can happen with keep-alive.
     ///
     /// Setting this to `null` will set no limit.
@@ -93,21 +115,6 @@ pub const Config = struct {
     ///
     /// Default: null
     arena_bytes_retained: ?core.Size = null,
-    /// Total size of the `zc_recv_buffer` used for handling
-    /// a complete Request and Responds cycle.
-    ///
-    /// This should be multiples of `recv_buffer_size` idealy >= 3
-    ///
-    /// Default: 1MiB
-    recv_zerocopy_size: core.Size = .@"1MiB",
-    /// Size (in bytes) of the Recv buffer used per Send/Receive
-    /// This is mainly a concern when you are reading in large
-    /// requests before responding.
-    ///
-    /// Default: 256KiB
-    recv_buffer_size: core.Size = .@"256KiB",
-    /// Deprecated, use `recv_buffer_size`
-    socket_buffer_size: core.Size = .@"256KiB",
 };
 
 test {

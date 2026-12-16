@@ -13,7 +13,7 @@ pub fn init(path: []const u8) Route {
 
 /// Returns a comma delinated list of allowed Methods for this route. This
 /// is meant to be used as the value for the 'Allow' header in the Response.
-pub fn allowed(route: Route, gpa: mem.Allocator) ![]const u8 {
+pub fn allowed(route: Route, gpa: mem.Allocator) []const u8 {
     // This gets allocated within the context of the connection's arena.
     const allowed_size = comptime blk: {
         var size = 0;
@@ -23,7 +23,7 @@ pub fn allowed(route: Route, gpa: mem.Allocator) ![]const u8 {
         break :blk size;
     };
 
-    const buffer = try gpa.alloc(u8, allowed_size);
+    const buffer = gpa.alloc(u8, allowed_size) catch @panic("OoM");
 
     var current: []u8 = "";
     inline for (meta.tags(http.Method)) |method| {

@@ -58,8 +58,10 @@ pub const default_not_found_handler = struct {
     fn notFound(ctx: *const Context, _: void) !Respond {
         const response = ctx.response;
         response.status = .@"Not Found";
-        response.mime = .TEXT;
-        response.body = "404 | Not Found";
+        response.mime = .JSON;
+        response.body =
+            \\"404 | Not Found"
+        ;
 
         return .responding;
     }

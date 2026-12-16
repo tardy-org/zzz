@@ -2,7 +2,9 @@
 pub fn Form(comptime T: type) type {
     return struct {
         pub fn parse(ctx: *const Context) !T {
-            var form: UrlEncoded = .empty;
+            var form: UrlEncoded = try .init(ctx.arena, .{
+                .queries_count_max = 8, // use the same count as default
+            });
             form.deinit(ctx.arena);
 
             if (ctx.request.body) |body|
@@ -105,7 +107,7 @@ test "FormData: Parsing from Body" {
     const User = struct { id: u32, name: []const u8, age: u8, role: UserRole };
     const body: []const u8 = "id=10&name=John&age=12&role=visitor";
 
-    var form: UrlEncoded = .empty;
+    var form: UrlEncoded = try .init(gpa, .{ .queries_count_max = 4 });
     defer form.deinit(gpa);
 
     try urlEncoded(gpa, &form, body);
@@ -125,7 +127,7 @@ test "FormData: Parsing Missing Fields" {
     const User = struct { id: u32, name: []const u8, age: u8 };
     const body: []const u8 = "id=10";
 
-    var form: UrlEncoded = .empty;
+    var form: UrlEncoded = try .init(gpa, .{ .queries_count_max = 1 });
     defer form.deinit(gpa);
 
     try urlEncoded(gpa, &form, body);
@@ -140,7 +142,7 @@ test "FormData: Parsing Missing Fields" {
 test "FormData: Parsing Missing Value" {
     const gpa = testing.allocator;
 
-    var form: UrlEncoded = .empty;
+    var form: UrlEncoded = try .init(gpa, .{ .queries_count_max = 2 });
     defer form.deinit(gpa);
 
     const body: []const u8 = "abc=abc&id=";

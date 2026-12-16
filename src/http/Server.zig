@@ -233,8 +233,12 @@ fn initProvision(
 ) !void {
     provision.initalized = true;
 
-    provision.queries = .empty;
     provision.storage = .empty;
+
+    provision.queries = try .init(gpa, .{
+        .queries_count_max = config.queries_count_max,
+    });
+    errdefer provision.queries.deinit(gpa);
 
     provision.request = try .init(gpa, .{
         .header_fields_count_max = config.header_fields_count_max,
@@ -296,7 +300,7 @@ pub const Request = union(enum) {
 
     const Body = struct {
         content_length: usize,
-        current_length: usize,
+        received_bytes: usize,
     };
 };
 

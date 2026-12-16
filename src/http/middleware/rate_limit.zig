@@ -52,7 +52,7 @@ pub const Config = struct {
     ) Config {
         const respond = response_on_limited orelse .{
             .status = .@"Too Many Requests",
-            .mime = .TEXT,
+            .mime = .JSON,
             .body = "",
         };
 
