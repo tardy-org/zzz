@@ -3,7 +3,7 @@
 pub const Queries = @This();
 
 arena_state: ArenaAllocator.State,
-map: std.hash_map.String([]const u8),
+map: std.StringHashMapUnmanaged([]const u8),
 
 pub fn init(gpa: mem.Allocator, config: Config) OoM!Queries {
     var new: Queries = .{

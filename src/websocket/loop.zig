@@ -25,7 +25,7 @@ pub fn handshake(
     provision.zc_recv_buffer.mark_written(byte_count);
 
     if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
-        return .{ .respond = provision.response.apply(.{
+        return .{ .respond = provision.handshake.response.apply(.{
             .status = .@"Content Too Large",
             .mime = .JSON,
             .body =
@@ -39,7 +39,7 @@ pub fn handshake(
         handshake_buf[0..byte_count],
         end_marker,
     )) {
-        const respond = provision.response.apply(.{
+        const respond = provision.handshake.response.apply(.{
             .status = .@"Bad Request",
             .mime = .JSON,
             .body =
@@ -56,6 +56,7 @@ pub fn handshake(
             .request_bytes_max = config.request_size_max,
             .request_uri_bytes_max = config.request_uri_size_max,
             .cookie_size_max = config.cookie_size_max,
+            .header_fields_count_max = config.header_fields_count_max,
         },
     );
 
@@ -191,11 +192,11 @@ pub fn handler(
     const handler_: Route.Handler.WithData = routing.route.handler(
         provision.handshake.request.method.?,
     ) orelse {
-        provision.response.headers.clearRetainingCapacity();
+        provision.handshake.response.headers.clearRetainingCapacity();
         const methods = routing.route.allowed(provision.arena.allocator());
 
         const arena = provision.arena.allocator();
-        const respond = provision.response.apply(.{
+        const respond = provision.handshake.response.apply(.{
             .status = .@"Method Not Allowed",
             .mime = .JSON,
             .body = core.json(arena, .{
