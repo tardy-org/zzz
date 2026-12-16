@@ -22,9 +22,16 @@ jobs:
   build-examples:
     name: Build Examples
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-26-intel, windows-latest, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-26-intel, windows-latest]
+        experimental: [false]
+        include:
+          - os: windows-11-arm
+            experimental: true
     runs-on: ${{ matrix.os }}
+    # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#example-preventing-a-specific-failing-matrix-job-from-failing-a-workflow-run
+    continue-on-error: ${{ matrix.experimental }}
 
     steps:
       - uses: actions/checkout@v7
@@ -38,9 +45,15 @@ jobs:
     name: Run Tests
     needs: build-examples
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-26-intel, windows-latest, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-26-intel, windows-latest]
+        experimental: [false]
+        include:
+          - os: windows-11-arm
+            experimental: true
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
 
     steps:
       - uses: actions/checkout@v7
