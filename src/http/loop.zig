@@ -156,7 +156,7 @@ pub fn request(
             }
 
             // We use `config.recv_buffer_size.Usize()` instead of `bytes_remaining`
-            // so that we amortize potencial memory syscalls
+            // so that we amortize potential memory syscalls
             const recv_slice = try provision.zc_recv_buffer.get_write_area(
                 rt.gpa,
                 config.recv_buffer_size.Usize(),
