@@ -8,12 +8,15 @@ pub fn request(
     switch (kind.*) {
         .header => {
             const bytes_count, const headers_end = blk: {
-                const res = try http.recvAll(
+                const res = http.recvAll(
                     rt,
                     secure,
                     &provision.zc_recv_buffer,
                     &config,
-                );
+                ) catch |err| switch (err) {
+                    error.Closed => return .{ .respond = .close },
+                    else => |e| return e,
+                };
                 break :blk .{ res.bytes_count, res.headers_end };
             };
             if (provision.zc_recv_buffer.len() > config.request_size_max.Usize())
