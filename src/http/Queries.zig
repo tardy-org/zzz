@@ -11,25 +11,11 @@ pub fn init(gpa: mem.Allocator, config: Config) OoM!Queries {
         .map = .empty,
     };
 
-    var arena_alloc = new.arena_state.promote(gpa);
-    {
-        // Zig doesn't allow updating `new.arena_state` through defer on return, because
-        // when return is hit, the value of the `new` variable is set in stone at it
-        // result location. So though defer updates the initial copy of `new` which is
-        // in some section of the local stack memory, this change isn't reflected in the
-        // return value's result location copy so it remains unchanged .ie (defer isn't
-        // allowed to change the return value of a function). So we instead create a new
-        // scope where allocations happen and the arena allocator state changes, so that
-        // on defer from this scope, `new.arena_state` is updated with the latest arena
-        // state ensuring that on return, the return result location has the latest copy
-        defer new.arena_state = arena_alloc.state;
-
-        try new.map.ensureTotalCapacity(
-            arena_alloc.allocator(),
-            config.queries_count_max,
-        );
-        errdefer new.map.deinit(arena_alloc.allocator());
-    }
+    try new.map.ensureTotalCapacity(
+        gpa,
+        config.queries_count_max,
+    );
+    errdefer new.map.deinit(gpa);
 
     return new;
 }
@@ -38,7 +24,7 @@ pub fn deinit(queries: *Queries, gpa: mem.Allocator) void {
     var arena_alloc = queries.arena_state.promote(gpa);
     defer queries.arena_state = arena_alloc.state;
 
-    queries.map.deinit(arena_alloc.allocator());
+    queries.map.deinit(gpa);
     arena_alloc.deinit();
 }
 
@@ -99,29 +85,111 @@ pub fn urlDecoding(
         if (mem.findScalar(u8, value, '=') != null)
             return error.MalformedPair;
 
-        const decoded_key, const decoded_value = blk: {
-            // Update `arena_state` here to ensure we don't lose track of any
-            // of the allocations below since `queries.put` also modifies the state
-            defer queries.arena_state = arena_alloc.state;
+        defer queries.arena_state = arena_alloc.state;
 
-            const decoded_key = try http.percentDecode(
-                arena,
-                key,
-            );
-            errdefer arena.free(decoded_key);
+        const decoded_key = try percentDecode(
+            arena,
+            key,
+        );
+        errdefer arena.free(decoded_key);
 
-            const decoded_value = try http.percentDecode(
-                arena,
-                value,
-            );
-            errdefer arena.free(decoded_value);
-
-            break :blk .{ decoded_key, decoded_value };
-        };
+        const decoded_value = try percentDecode(
+            arena,
+            value,
+        );
+        errdefer arena.free(decoded_value);
 
         // Later values will clobber earlier ones.
         queries.put(decoded_key, decoded_value);
     }
+}
+
+/// https://url.spec.whatwg.org/#percent-decode
+/// Caller owns the returned memory and must free it
+pub fn percentDecode(gpa: mem.Allocator, input: []const u8) ![]const u8 {
+    var list: std.ArrayList(u8) = try .initCapacity(gpa, input.len);
+    defer list.deinit(gpa);
+
+    var input_index: usize = 0;
+    while (input_index < input.len) : (input_index += 1) {
+        const byte = input[input_index];
+        switch (byte) {
+            '%' => {
+                const hex_bytes_size = 2;
+                debug.assert(input_index + hex_bytes_size < input.len);
+
+                const next_hex =
+                    input[input_index + 1 ..][0..hex_bytes_size];
+
+                switch (next_hex[0]) {
+                    // 0...9, A...F, a...f
+                    0x30...0x39, 0x41...0x46, 0x61...0x66 => {
+                        switch (next_hex[1]) {
+                            0x30...0x39, 0x41...0x46, 0x61...0x66 => {
+                                const next_byte = try fmt.parseInt(
+                                    u8,
+                                    next_hex,
+                                    16,
+                                );
+                                defer input_index += hex_bytes_size;
+
+                                list.appendAssumeCapacity(next_byte);
+                            },
+                            else => {
+                                list.appendAssumeCapacity(byte);
+                            },
+                        }
+                    },
+                    else => {
+                        list.appendAssumeCapacity(byte);
+                    },
+                }
+            },
+            // https://url.spec.whatwg.org/#application/x-www-form-urlencoded
+            // Replace any 0x2B (+) in name and value with 0x20 (SP)
+            '+' => list.appendAssumeCapacity(' '),
+            else => list.appendAssumeCapacity(byte),
+        }
+    }
+
+    try list.shrinkToLen(gpa);
+
+    return list.toOwnedSliceAssert();
+}
+
+test percentDecode {
+    const gpa = testing.allocator;
+
+    const inputs: [2]struct { []const u8, []const u8 } = .{
+        .{ "%25%s%1G", "%%s%1G" },
+        .{ "‽%25%2E", &.{ 0xE2, 0x80, 0xBD, 0x25, 0x2E } },
+    };
+
+    for (inputs) |tests_values| {
+        const input, const expected = tests_values;
+        const actual = try percentDecode(gpa, input);
+        defer gpa.free(actual);
+
+        try testing.expectEqualSlices(u8, expected[0..], actual);
+    }
+}
+
+test "Queries reuse after clear()" {
+    const gpa = std.testing.allocator;
+
+    var queries: Queries = try .init(gpa, .{ .queries_count_max = 8 });
+    defer queries.deinit(gpa);
+
+    try queries.urlDecoding(gpa, "user_id=1&filter=all&param=value");
+
+    try testing.expectEqualStrings("1", queries.get("user_id").?);
+    try testing.expectEqualStrings("all", queries.get("filter").?);
+    try testing.expectEqualStrings("value", queries.get("param").?);
+
+    queries.clear(gpa);
+
+    try queries.urlDecoding(gpa, "user_id=2");
+    try testing.expectEqualStrings("2", queries.get("user_id").?);
 }
 
 const Config = struct {
@@ -130,9 +198,8 @@ const Config = struct {
 
 const std = @import("std");
 const mem = std.mem;
+const fmt = std.fmt;
 const debug = std.debug;
+const testing = std.testing;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const OoM = mem.Allocator.Error;
-
-const zzz = @import("zzz");
-const http = zzz.http;
