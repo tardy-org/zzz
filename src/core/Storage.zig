@@ -24,7 +24,7 @@ pub fn clear(storage: *Storage, gpa: mem.Allocator) void {
     var arena_alloc = storage.arena_state.promote(gpa);
     defer storage.arena_state = arena_alloc.state;
 
-    storage.map.clearRetainingCapacity();
+    storage.map.clearAndFree(arena_alloc.allocator());
     _ = arena_alloc.reset(.retain_capacity);
 }
 

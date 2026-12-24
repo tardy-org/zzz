@@ -12,6 +12,7 @@ pub fn init(gpa: mem.Allocator, config: Config) OoM!Queries {
     };
 
     var arena_alloc = new.arena_state.promote(gpa);
+    errdefer arena_alloc.deinit();
     {
         // Zig doesn't allow updating `new.arena_state` through defer on return, because
         // when return is hit, the value of the `new` variable is set in stone at it
@@ -46,16 +47,24 @@ pub fn clear(queries: *Queries, gpa: mem.Allocator) void {
     var arena_alloc = queries.arena_state.promote(gpa);
     defer queries.arena_state = arena_alloc.state;
 
-    queries.map.clearRetainingCapacity();
+    queries.map.clearAndFree(arena_alloc.allocator());
     _ = arena_alloc.reset(.retain_capacity);
 }
 
 pub fn put(
     queries: *Queries,
+    gpa: mem.Allocator,
     key: []const u8,
     value: []const u8,
 ) void {
-    queries.map.putAssumeCapacity(key, value);
+    var arena_alloc = queries.arena_state.promote(gpa);
+    defer queries.arena_state = arena_alloc.state;
+
+    queries.map.put(
+        arena_alloc.allocator(),
+        key,
+        value,
+    ) catch @panic("OoM");
 }
 
 pub fn get(
@@ -99,28 +108,24 @@ pub fn urlDecoding(
         if (mem.findScalar(u8, value, '=') != null)
             return error.MalformedPair;
 
-        const decoded_key, const decoded_value = blk: {
-            // Update `arena_state` here to ensure we don't lose track of any
-            // of the allocations below since `queries.put` also modifies the state
-            defer queries.arena_state = arena_alloc.state;
+        // Update `arena_state` here to ensure we don't lose track of any
+        // of the allocations below since `queries.put` also modifies the state
+        defer queries.arena_state = arena_alloc.state;
 
-            const decoded_key = try http.percentDecode(
-                arena,
-                key,
-            );
-            errdefer arena.free(decoded_key);
+        const decoded_key = try http.percentDecode(
+            arena,
+            key,
+        );
+        errdefer arena.free(decoded_key);
 
-            const decoded_value = try http.percentDecode(
-                arena,
-                value,
-            );
-            errdefer arena.free(decoded_value);
-
-            break :blk .{ decoded_key, decoded_value };
-        };
+        const decoded_value = try http.percentDecode(
+            arena,
+            value,
+        );
+        errdefer arena.free(decoded_value);
 
         // Later values will clobber earlier ones.
-        queries.put(decoded_key, decoded_value);
+        queries.put(gpa, decoded_key, decoded_value);
     }
 }
 
