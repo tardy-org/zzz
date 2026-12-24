@@ -24,7 +24,7 @@ pub fn clear(storage: *Storage, gpa: mem.Allocator) void {
     var arena_alloc = storage.arena_state.promote(gpa);
     defer storage.arena_state = arena_alloc.state;
 
-    storage.map.clearAndFree(arena_alloc.allocator());
+    storage.map.clearRetainingCapacity();
     _ = arena_alloc.reset(.retain_capacity);
 }
 
@@ -79,6 +79,23 @@ test "Storage: Basic" {
     // Test inserting after clear
     try storage.put(gpa, u32, 200);
     try testing.expectEqual(200, storage.get(u32).?);
+}
+
+test "Storage reuse after multiple clear() calls" {
+    const gpa = testing.allocator;
+
+    var storage: Storage = .empty;
+    defer storage.deinit(gpa);
+
+    const count = 64;
+    const array: [count]u8 = @splat('x');
+
+    var i: usize = 0;
+    while (i < count) : (i += 1) {
+        try storage.put(gpa, [count]u8, array);
+        try testing.expectEqual(array, storage.get([count]u8).?);
+        storage.clear(gpa);
+    }
 }
 
 const Key = u64;
