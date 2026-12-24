@@ -19,8 +19,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  run-tests:
+    name: Run Tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-26-intel, windows-latest]
+        experimental: [false]
+        include:
+          - os: windows-11-arm
+            experimental: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Run tests
+        run: zig build test --summary all
+
   build-examples:
     name: Build Examples
+    needs: run-tests
     strategy:
       fail-fast: false
       matrix:
@@ -40,25 +62,3 @@ jobs:
           version: 0.17.1
       - name: Build all examples
         run: zig build all --summary all
-
-  run-tests:
-    name: Run Tests
-    needs: build-examples
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-26-intel, windows-latest]
-        experimental: [false]
-        include:
-          - os: windows-11-arm
-            experimental: true
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental }}
-
-    steps:
-      - uses: actions/checkout@v7
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
-      - name: Build all examples
-        run: zig build test --summary all
