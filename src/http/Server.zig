@@ -31,10 +31,6 @@ fn deinit(gpa: mem.Allocator, provisions: *pool.Pool(Provision)) void {
         provision.request.deinit(gpa);
         provision.response.deinit(gpa);
 
-        provision.zc_recv_buffer.deinit(gpa);
-
-        gpa.free(provision.header_writer.buffer);
-
         gpa.free(provision.captures);
 
         provision.arena.deinit();
@@ -50,16 +46,16 @@ pub fn serve(
     router: *const Router,
     tls: *const Secsock,
 ) !void {
-    const provisions = try rt.gpa.create(
-        pool.Pool(Provision),
-    );
-    errdefer rt.gpa.destroy(provisions);
-
     const count: u32, const pooling: pool.Kind =
         if (server.config.connection_count_max) |count|
             .{ count, .static }
         else
             .{ 256, .grow };
+
+    const provisions = try rt.gpa.create(
+        pool.Pool(Provision),
+    );
+    errdefer rt.gpa.destroy(provisions);
 
     provisions.* = try .init(rt.gpa, count, pooling);
     errdefer provisions.deinit(rt.gpa);
@@ -244,26 +240,15 @@ fn initProvision(
     provision.request = try .init(gpa, .{
         .header_fields_count_max = config.header_fields_count_max,
         .cookies_count_max = config.cookies_count_max,
+        .header_size_max = config.header_size_max,
     });
     errdefer provision.request.deinit(gpa);
 
     provision.response = try .init(gpa, .{
         .header_fields_count_max = config.header_fields_count_max,
+        .header_size_max = config.header_size_max,
     });
     errdefer provision.response.deinit(gpa);
-
-    provision.zc_recv_buffer = try .init(
-        gpa,
-        config.recv_zerocopy_size.Usize(),
-    );
-    errdefer provision.zc_recv_buffer.deinit(gpa);
-
-    const header_buf = try gpa.alloc(
-        u8,
-        config.header_size_max.Usize(),
-    );
-    errdefer gpa.free(header_buf);
-    provision.header_writer = .fixed(header_buf);
 
     provision.captures = try gpa.alloc(
         Trie.Capture,
@@ -278,8 +263,6 @@ fn clearProvision(provision: *Provision, config: zzz.Config) void {
     provision.response.clear();
     provision.storage.clear(provision.arena.child_allocator);
     provision.queries.clear(provision.arena.child_allocator);
-    provision.zc_recv_buffer.clear_retaining_capacity();
-    _ = provision.header_writer.consumeAll();
     _ = provision.arena.reset(if (config.arena_bytes_retained) |bytes_retained|
         .{ .retain_with_limit = bytes_retained.Usize() }
     else
@@ -297,7 +280,7 @@ pub const Request = union(enum) {
     header,
     body: Body,
 
-    const Body = struct {
+    pub const Body = struct {
         content_length: usize,
         received_bytes: usize,
     };
@@ -306,8 +289,6 @@ pub const Request = union(enum) {
 pub const Provision = struct {
     // TODO: store this bool out of band
     initalized: bool = false,
-    zc_recv_buffer: ZeroCopy(u8),
-    header_writer: Io.Writer,
     arena: heap.ArenaAllocator,
     storage: zcore.Storage,
     captures: []Trie.Capture,
@@ -342,4 +323,4 @@ const Route = Router.Route;
 const Middleware = Router.Middleware;
 const Trie = Router.Trie;
 
-const loop = @import("loop.zig");
+pub const loop = @import("loop.zig");

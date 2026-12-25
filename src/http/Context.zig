@@ -3,7 +3,6 @@
 pub const Context = @This();
 
 arena: mem.Allocator,
-header_writer: *Io.Writer,
 runtime: *Runtime,
 /// The Request that triggered this handler.
 request: *const http.Request,

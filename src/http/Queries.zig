@@ -15,7 +15,6 @@ pub fn init(gpa: mem.Allocator, config: Config) OoM!Queries {
         gpa,
         config.queries_count_max,
     );
-    errdefer new.map.deinit(gpa);
 
     return new;
 }
