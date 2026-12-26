@@ -11,7 +11,7 @@ pub fn handshake(
         &provision.handshake.response,
         config,
         null,
-    )) |state| return .{ .respond = @fromBackingInt(@backingInt(state)) };
+    )) |state| return .{ .respond = state.respond };
 
     debug.assert(mem.findScalar(
         u8,
