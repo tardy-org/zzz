@@ -50,9 +50,6 @@ pub fn serve(
     router: *const Router,
     tls: *const Secsock,
 ) !void {
-    const tls_info = tls.info();
-    log.info("security mode: {t}", .{tls_info.name});
-
     const provisions = try rt.gpa.create(
         pool.Pool(Provision),
     );
@@ -234,6 +231,10 @@ fn initProvision(
     provision.initalized = true;
 
     provision.storage = .empty;
+    errdefer provision.storage.deinit(gpa);
+
+    provision.arena = .init(gpa);
+    errdefer provision.arena.deinit();
 
     provision.queries = try .init(gpa, .{
         .queries_count_max = config.queries_count_max,
@@ -269,8 +270,6 @@ fn initProvision(
         config.capture_count_max,
     );
     errdefer gpa.free(provision.captures);
-
-    provision.arena = .init(gpa);
 }
 
 fn clearProvision(provision: *Provision, config: zzz.Config) void {
