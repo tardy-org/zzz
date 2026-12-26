@@ -27,7 +27,7 @@ fn echo_body(ctx: *const http.Context, _: void) !http.Respond {
         return ctx.response.apply(.{
             .status = .OK,
             .mime = .BIN,
-            .body = body.subslice(.{}),
+            .body = body.slice(.{}),
         });
     } else return ctx.response.apply(.{
         .status = .OK,

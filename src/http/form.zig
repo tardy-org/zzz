@@ -8,7 +8,7 @@ pub fn Form(comptime T: type) type {
             form.deinit(ctx.arena);
 
             if (ctx.request.body) |*body|
-                try urlEncoded(ctx.arena, &form, body.subslice(.{}))
+                try urlEncoded(ctx.arena, &form, body.slice(.{}))
             else
                 return error.BodyEmpty;
 

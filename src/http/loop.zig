@@ -228,11 +228,11 @@ fn copyReceivedBodyFromHeaders(
     const request_body = &provision.request.body.?;
     const headers_buffer = &provision.request.headers.buffer;
 
-    // set `len` before calling `subslice` so that `subslice` length assertions pass
+    // set `len` before calling `slice` so that `slice` length assertions pass
     request_body.mark_written(body.received_bytes);
     @memcpy(
-        request_body.subslice(.{ .end = body.received_bytes }),
-        headers_buffer.subslice(.{
+        request_body.slice(.{ .end = body.received_bytes }),
+        headers_buffer.slice(.{
             .start = headers_buffer.len() - body.received_bytes,
         }),
     );

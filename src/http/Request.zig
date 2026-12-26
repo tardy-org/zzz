@@ -73,7 +73,7 @@ pub fn parse(
     slice: Slice,
     options: Options,
 ) (OoM || http.Error)!void {
-    const headers = request.headers.buffer.subslice(
+    const headers = request.headers.buffer.slice(
         .{ .start = slice.start, .end = slice.end },
     );
     var lines = mem.tokenizeAny(
