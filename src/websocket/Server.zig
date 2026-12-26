@@ -222,6 +222,9 @@ fn initProvision(
 ) !void {
     provision.initalized = true;
 
+    provision.arena = .init(gpa);
+    errdefer provision.arena.deinit();
+
     provision.storage = .empty;
 
     provision.queries = try .init(gpa, .{
@@ -239,11 +242,13 @@ fn initProvision(
     provision.handshake.request = try .init(gpa, .{
         .header_fields_count_max = config.header_fields_count_max,
         .cookies_count_max = config.cookies_count_max,
+        .header_size_max = config.header_size_max,
     });
     errdefer provision.handshake.request.deinit(gpa);
 
     provision.handshake.response = try .init(gpa, .{
         .header_fields_count_max = config.header_fields_count_max,
+        .header_size_max = config.header_size_max,
     });
     errdefer provision.handshake.response.deinit(gpa);
 
@@ -253,20 +258,11 @@ fn initProvision(
     );
     errdefer provision.zc_recv_buffer.deinit(gpa);
 
-    const header_buf = try gpa.alloc(
-        u8,
-        config.header_size_max.Usize(),
-    );
-    errdefer gpa.free(header_buf);
-    provision.header_writer = .fixed(header_buf);
-
     provision.captures = try gpa.alloc(
         Trie.Capture,
         config.capture_count_max,
     );
     errdefer gpa.free(provision.captures);
-
-    provision.arena = .init(gpa);
 }
 
 fn clearProvision(gpa: mem.Allocator, provision: *Provision, config: zzz.Config) void {
@@ -277,7 +273,6 @@ fn clearProvision(gpa: mem.Allocator, provision: *Provision, config: zzz.Config)
     provision.protocals.clearRetainingCapacity();
     provision.extensions.clearRetainingCapacity();
     provision.zc_recv_buffer.clear_retaining_capacity();
-    _ = provision.header_writer.consumeAll();
     _ = provision.arena.reset(if (config.arena_bytes_retained) |bytes_retained|
         .{ .retain_with_limit = bytes_retained.Usize() }
     else

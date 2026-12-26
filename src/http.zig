@@ -1,8 +1,3 @@
-const std = @import("std");
-const testing = std.testing;
-const debug = std.debug;
-const mem = std.mem;
-
 pub const Context = @import("http/Context.zig");
 pub const Cookie = @import("http/Cookie.zig");
 pub const Date = @import("http/Date.zig");
@@ -18,9 +13,6 @@ pub const Router = @import("http/Router.zig");
 pub const Server = @import("http/Server.zig");
 pub const SSE = @import("http/SSE.zig");
 pub const Status = @import("http/status.zig").Status;
-const zzz = @import("root.zig");
-
-const log = std.log.scoped(.http);
 
 pub const Version = enum {
     @"HTTP/1.1",
@@ -53,61 +45,6 @@ pub const Error = error{
     UnSupportedHTTPVersion,
 };
 
-pub fn recvAll(
-    rt_: *zzz.tardy.Runtime,
-    transport: *zzz.Secsock,
-    zc_buf: *zzz.tardy.core.ZeroCopy(u8),
-    config: *const zzz.Config,
-) !struct { bytes_count: usize, headers_end: usize } {
-    const end_marker = "\r\n\r\n";
-
-    var total_recv: usize = 0;
-    while (true) {
-        const recv_slice = try zc_buf.get_write_area(
-            rt_.gpa,
-            config.recv_buffer_size.Usize(),
-        );
-
-        const count = transport.recv(
-            rt_,
-            recv_slice,
-        ) catch |err|
-            switch (err) {
-                // 0 is always waiting for I/O
-                // TODO: error.Closed has to be observable
-                error.Closed => return error.Closed,
-                else => |e| {
-                    log.err(
-                        "request=>header: recv failed on socket | {t}",
-                        .{e},
-                    );
-                    return e;
-                },
-            };
-        total_recv += count;
-        zc_buf.mark_written(count);
-
-        if (mem.find(
-            u8,
-            recv_slice[0..count],
-            end_marker,
-        )) |header_end_index| {
-            if (total_recv > config.recv_buffer_size.Usize()) log.warn(
-                "consider setting `config.recv_buffer_size` >= {Bi} to reduce memory pressure and make Server more efficient",
-                .{total_recv},
-            );
-
-            const body_recv = count - (header_end_index + end_marker.len);
-            const headers_end = total_recv - body_recv;
-            return .{
-                .bytes_count = total_recv,
-                .headers_end = headers_end,
-            };
-        }
-    }
-    unreachable;
-}
-
 test {
-    std.testing.refAllDecls(@This());
+    @import("std").testing.refAllDecls(@This());
 }

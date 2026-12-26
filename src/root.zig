@@ -29,11 +29,11 @@ pub const Config = struct {
     ///
     /// Default: 1MB
     stack_size: tardy.Coroutine.Stack = .@"1MiB",
-    /// Use a Max Header Size of 8KiB same as Nginx, Tomcat and Httpd but
-    /// consider making this configurable
+    /// Maximum size (in bytes) of the Request/Response Headers
+    ///
     /// https://stackoverflow.com/questions/686217/maximum-on-http-header-values
-    /// Default: 8KiB
-    header_size_max: core.Size = .@"8KiB",
+    /// Default: 4KiB
+    header_size_max: core.Size = .@"4KiB",
     /// Maximum number of header fields in a Request/Response
     /// https://datatracker.ietf.org/doc/html/rfc9110#name-field-limits
     ///
@@ -64,6 +64,8 @@ pub const Config = struct {
     /// This should be multiples of `recv_buffer_size` idealy >= 3
     ///
     /// Default: 1MiB
+    // TODO: Review the usefulnes of this option in light of the new
+    // Request body changes because that was the primary use case
     recv_zerocopy_size: core.Size = .@"1MiB",
     /// Size (in bytes) of the Recv buffer used per Send/Receive
     /// This is mainly a concern when you are reading in large

@@ -22,6 +22,22 @@ fn hello_world(ctx: *const http.Context, _: void) !http.Respond {
     });
 }
 
+fn echo_body(ctx: *const http.Context, _: void) !http.Respond {
+    if (ctx.request.body) |body| {
+        return ctx.response.apply(.{
+            .status = .OK,
+            .mime = .BIN,
+            .body = body.slice(.{}),
+        });
+    } else return ctx.response.apply(.{
+        .status = .OK,
+        .mime = .JSON,
+        .body =
+        \\{"msg": "no body"}
+        ,
+    });
+}
+
 pub fn main(init: std.process.Init) !void {
     const host: []const u8 = "0.0.0.0";
     const port: u16 = 9862;
@@ -35,6 +51,7 @@ pub fn main(init: std.process.Init) !void {
 
     var router: http.Router = try .init(init.gpa, &.{
         Route.init("/").get({}, hello_world).layer(),
+        Route.init("/").post({}, echo_body).layer(),
     }, .{});
     defer router.deinit(init.gpa);
 
