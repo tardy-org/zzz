@@ -7,8 +7,8 @@ pub fn Form(comptime T: type) type {
             });
             form.deinit(ctx.arena);
 
-            if (ctx.request.body) |body|
-                try urlEncoded(ctx.arena, &form, body)
+            if (ctx.request.body) |*body|
+                try urlEncoded(ctx.arena, &form, body.subslice(.{}))
             else
                 return error.BodyEmpty;
 
@@ -147,11 +147,7 @@ test "FormData: Parsing Missing Value" {
 
     const body: []const u8 = "abc=abc&id=";
 
-    const result = urlEncoded(
-        gpa,
-        &form,
-        body,
-    );
+    const result = urlEncoded(gpa, &form, body);
 
     try testing.expectError(
         error.MissingValue,

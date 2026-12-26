@@ -31,7 +31,7 @@ pub fn Compression(comptime compression: Kind) Middleware.Layer {
                     try body_stream.writer.writeAll(body);
                     try body_stream.writer.flush();
 
-                    try response.headers.put(
+                    try response.headers.map.put(
                         next.ctx.arena,
                         "Content-Encoding",
                         "gzip",

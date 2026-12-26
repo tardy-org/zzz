@@ -219,7 +219,6 @@ pub fn expectBody(request: *const Request) bool {
 }
 
 test "Parse Request" {
-    const gpa = testing.allocator;
     const request_header =
         \\GET / HTTP/1.1
         \\Host: localhost:9862
@@ -227,13 +226,21 @@ test "Parse Request" {
         \\Accept: text/html
     ;
 
+    const gpa = testing.allocator;
     var request: Request = try .init(gpa, .{
         .header_fields_count_max = 4,
         .cookies_count_max = 0,
+        .header_size_max = .Bytes(request_header.len),
     });
     defer request.deinit(gpa);
 
-    try request.parse(gpa, request_header[0..], .{
+    const headers_buffer = request.headers.buffer.get_write_area_assume_space(
+        request_header.len,
+    );
+    @memcpy(headers_buffer, request_header);
+    request.headers.buffer.mark_written(headers_buffer.len);
+
+    try request.parse(gpa, .{ .end = request_header.len }, .{
         .request_bytes_max = .Bytes(64),
         .request_uri_bytes_max = .Bytes(1),
         .cookie_size_max = .Bytes(0),
@@ -246,48 +253,54 @@ test "Parse Request" {
 
     try testing.expectEqualStrings(
         "localhost:9862",
-        request.headers.get("Host").?,
+        request.headers.map.get("Host").?,
     );
     try testing.expectEqualStrings(
         "keep-alive",
-        request.headers.get("Connection").?,
+        request.headers.map.get("Connection").?,
     );
     try testing.expectEqualStrings(
         "text/html",
-        request.headers.get("Accept").?,
+        request.headers.map.get("Accept").?,
     );
 }
 
 test "Expect ContentTooLong Error" {
-    const request_text_format =
+    const request_text_fmt =
         \\GET /{s} HTTP/1.1
         \\Host: localhost:9862
         \\Connection: keep-alive
         \\Accept: text/html
     ;
 
-    const uri: [33]u8 = @splat('a');
-    const request_text = fmt.comptimePrint(
-        request_text_format,
+    const uri: [10]u8 = @splat('a');
+    const request_header = fmt.comptimePrint(
+        request_text_fmt,
         .{uri},
     );
+
     const gpa = testing.allocator;
     var request: Request = try .init(gpa, .{
         .header_fields_count_max = 4,
         .cookies_count_max = 0,
+        .header_size_max = .Bytes(request_header.len),
     });
     defer request.deinit(gpa);
 
-    const err = request.parse(
-        gpa,
-        request_text[0..],
-        .{
-            .request_bytes_max = .Bytes(42),
-            .request_uri_bytes_max = .Bytes(34), // + /
-            .cookie_size_max = .Bytes(0),
-            .header_fields_count_max = 3,
-        },
+    const headers_buffer = request.headers.buffer.get_write_area_assume_space(
+        request_header.len,
     );
+    @memcpy(headers_buffer, request_header);
+    request.headers.buffer.mark_written(headers_buffer.len);
+
+    const err = request.parse(gpa, .{
+        .end = request_header.len,
+    }, .{
+        .request_bytes_max = .Bytes(42),
+        .request_uri_bytes_max = .Bytes(34), // + /
+        .cookie_size_max = .Bytes(0),
+        .header_fields_count_max = 3,
+    });
     try testing.expectError(
         error.ContentTooLarge,
         err,
@@ -295,75 +308,84 @@ test "Expect ContentTooLong Error" {
 }
 
 test "Expect URITooLong Error" {
-    const request_text_format =
+    const request_text_fmt =
         \\GET {s} HTTP/1.1
         \\Host: localhost:9862
         \\Connection: keep-alive
         \\Accept: text/html
     ;
 
-    const uri: [33]u8 = @splat('a');
-    const request_text = fmt.comptimePrint(
-        request_text_format,
+    const uri: [11]u8 = @splat('a');
+    const request_header = fmt.comptimePrint(
+        request_text_fmt,
         .{uri[0..]},
     );
+
     const gpa = testing.allocator;
     var request: Request = try .init(gpa, .{
         .header_fields_count_max = 4,
         .cookies_count_max = 0,
+        .header_size_max = .Bytes(request_header.len),
     });
     defer request.deinit(gpa);
 
-    const err = request.parse(
-        gpa,
-        request_text[0..],
-        .{
-            .request_bytes_max = .Bytes(64),
-            .request_uri_bytes_max = .Bytes(32),
-            .cookie_size_max = .Bytes(0),
-            .header_fields_count_max = 3,
-        },
+    const headers_buffer = request.headers.buffer.get_write_area_assume_space(
+        request_header.len,
     );
+    @memcpy(headers_buffer, request_header);
+    request.headers.buffer.mark_written(headers_buffer.len);
+
+    const err = request.parse(gpa, .{
+        .end = request_header.len,
+    }, .{
+        .request_bytes_max = .Bytes(64),
+        .request_uri_bytes_max = .Bytes(9),
+        .cookie_size_max = .Bytes(0),
+        .header_fields_count_max = 3,
+    });
     try testing.expectError(error.URITooLong, err);
 }
 
 test "Expect Malformed when URI missing /" {
-    const request_text_format =
+    const request_text_fmt =
         \\GET {s} HTTP/1.1
         \\Host: localhost:9862
         \\Connection: keep-alive
         \\Accept: text/html
     ;
-    const uri: [32]u8 = @splat('a');
-    const request_text = fmt.comptimePrint(
-        request_text_format,
+    const uri: [11]u8 = @splat('a');
+    const request_header = fmt.comptimePrint(
+        request_text_fmt,
         .{uri[0..]},
     );
+
     const gpa = testing.allocator;
     var request: Request = try .init(gpa, .{
         .header_fields_count_max = 4,
         .cookies_count_max = 0,
+        .header_size_max = .Bytes(request_header.len),
     });
     defer request.deinit(gpa);
 
-    const err = request.parse(
-        gpa,
-        request_text[0..],
-        .{
-            .request_bytes_max = .Bytes(64),
-            .request_uri_bytes_max = .Bytes(33),
-            .cookie_size_max = .Bytes(0),
-            .header_fields_count_max = 3,
-        },
+    const headers_buffer = request.headers.buffer.get_write_area_assume_space(
+        request_header.len,
     );
-    try testing.expectError(
-        error.InvalidURI,
-        err,
-    );
+    @memcpy(headers_buffer, request_header);
+    request.headers.buffer.mark_written(headers_buffer.len);
+
+    const err = request.parse(gpa, .{
+        .end = request_header.len,
+    }, .{
+        .request_bytes_max = .Bytes(64),
+        .request_uri_bytes_max = .Bytes(33),
+        .cookie_size_max = .Bytes(0),
+        .header_fields_count_max = 3,
+    });
+    try testing.expectError(error.InvalidURI, err);
 }
 
 test "Expect Incorrect HTTP Version" {
-    const request_text =
+    const request_header =
         \\GET / HTTP/1.4
         \\Host: localhost:9862
         \\Connection: keep-alive
@@ -374,19 +396,24 @@ test "Expect Incorrect HTTP Version" {
     var request: Request = try .init(gpa, .{
         .header_fields_count_max = 4,
         .cookies_count_max = 0,
+        .header_size_max = .Bytes(request_header.len),
     });
     defer request.deinit(gpa);
 
-    const err = request.parse(
-        gpa,
-        request_text[0..],
-        .{
-            .request_bytes_max = .Bytes(64),
-            .request_uri_bytes_max = .Bytes(1),
-            .cookie_size_max = .Bytes(0),
-            .header_fields_count_max = 3,
-        },
+    const headers_buffer = request.headers.buffer.get_write_area_assume_space(
+        request_header.len,
     );
+    @memcpy(headers_buffer, request_header);
+    request.headers.buffer.mark_written(headers_buffer.len);
+
+    const err = request.parse(gpa, .{
+        .end = request_header.len,
+    }, .{
+        .request_bytes_max = .Bytes(64),
+        .request_uri_bytes_max = .Bytes(1),
+        .cookie_size_max = .Bytes(0),
+        .header_fields_count_max = 3,
+    });
     try testing.expectError(
         error.UnSupportedHTTPVersion,
         err,
@@ -394,7 +421,7 @@ test "Expect Incorrect HTTP Version" {
 }
 
 test "Malformed Request" {
-    const request_text =
+    const request_header =
         \\GET / HTTP/1.1
         \\Host: localhost:9862
         \\Connection:
@@ -405,19 +432,24 @@ test "Malformed Request" {
     var request: Request = try .init(gpa, .{
         .header_fields_count_max = 4,
         .cookies_count_max = 0,
+        .header_size_max = .Bytes(request_header.len),
     });
     defer request.deinit(gpa);
 
-    const err = request.parse(
-        gpa,
-        request_text[0..],
-        .{
-            .request_bytes_max = .Bytes(64),
-            .request_uri_bytes_max = .Bytes(1),
-            .cookie_size_max = .Bytes(0),
-            .header_fields_count_max = 3,
-        },
+    const headers_buffer = request.headers.buffer.get_write_area_assume_space(
+        request_header.len,
     );
+    @memcpy(headers_buffer, request_header);
+    request.headers.buffer.mark_written(headers_buffer.len);
+
+    const err = request.parse(gpa, .{
+        .end = request_header.len,
+    }, .{
+        .request_bytes_max = .Bytes(64),
+        .request_uri_bytes_max = .Bytes(1),
+        .cookie_size_max = .Bytes(0),
+        .header_fields_count_max = 3,
+    });
     try testing.expectError(
         error.MalformedRequest,
         err,
