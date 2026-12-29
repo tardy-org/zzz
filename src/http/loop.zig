@@ -100,17 +100,21 @@ pub fn request(
             const bytes_count = transport.recvAll(
                 rt,
                 body_buffer,
-            ) catch |e| switch (e) {
-                error.Closed => return .{ .respond = .close },
-                else => |err| {
-                    log.err(
-                        "request=>body: recvAll body_buffer failed | {t}",
-                        .{err},
-                    );
-                    return .{ .respond = .close };
-                },
+            ) catch |err| {
+                log.err(
+                    "request=>body: recvAll body_buffer failed | {t}",
+                    .{err},
+                );
+                return .{ .respond = .close };
             };
             request_body.mark_written(bytes_count);
+            if (bytes_remaining != bytes_count) {
+                log.err(
+                    "client closed connection with {Bi}/{Bi} of Request Body received",
+                    .{ bytes_count, body_buffer.len },
+                );
+                return .{ .respond = .close };
+            }
 
             debug.assert(bytes_remaining == bytes_count);
             body.received_bytes += bytes_count;
@@ -348,7 +352,13 @@ pub fn response(
                 );
                 return .{ .respond = .close };
             };
-            debug.assert(header_bytes_sent == headers.len);
+            if (header_bytes_sent != headers.len) {
+                log.err(
+                    "client closed connection with {Bi}/{Bi} of Response Headers sent",
+                    .{ header_bytes_sent, headers.len },
+                );
+                return .{ .respond = .close };
+            }
 
             if (provision.response.body) |body| {
                 const body_bytes_sent = transport.sendAll(
@@ -361,7 +371,13 @@ pub fn response(
                     );
                     return .{ .respond = .close };
                 };
-                debug.assert(body_bytes_sent == body.len);
+                if (body_bytes_sent != body.len) {
+                    log.err(
+                        "client closed connection with {Bi}/{Bi} of Response Body sent",
+                        .{ body_bytes_sent, body.len },
+                    );
+                    return .{ .respond = .close };
+                }
             }
 
             return .{ .respond = .responded };

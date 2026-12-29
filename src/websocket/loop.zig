@@ -120,7 +120,14 @@ pub fn handshake(
         log.err("handshake: sendAll headers | {t}", .{err});
         return .{ .respond = .close };
     };
-    if (sent_length != headers.len) return .{ .respond = .close };
+    if (sent_length != headers.len) {
+        log.err(
+            "client closed connection with {Bi}/{Bi} of WebSocket Handshake Response Headers sent",
+            .{ sent_length, headers.len },
+        );
+
+        return .{ .respond = .close };
+    }
 
     return .{ .handler = {} };
 }
@@ -246,7 +253,7 @@ pub fn response(
 
             if (sent_length != protocol_bytes.len) {
                 log.err(
-                    "Frame {t}: expected to send {d} but sent {d}",
+                    "Frame {t}: client closed connection with {Bi}/{Bi} of protocol bytes sent",
                     .{ frame.header.opcode, sent_length, protocol_bytes.len },
                 );
                 return .{ .respond = .close };
