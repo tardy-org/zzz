@@ -97,7 +97,7 @@ pub fn request(
                 bytes_remaining,
             );
 
-            const bytes_count = transport.recvAll(
+            const body_count = transport.recvAll(
                 rt,
                 body_buffer,
             ) catch |err| {
@@ -107,17 +107,17 @@ pub fn request(
                 );
                 return .{ .respond = .close };
             };
-            request_body.mark_written(bytes_count);
-            if (bytes_remaining != bytes_count) {
+            request_body.mark_written(body_count);
+            if (bytes_remaining != body_count) {
                 log.err(
                     "client closed connection with {Bi}/{Bi} of Request Body received",
-                    .{ bytes_count, body_buffer.len },
+                    .{ body_count * byte_unit, body_buffer.len * byte_unit },
                 );
                 return .{ .respond = .close };
             }
 
-            debug.assert(bytes_remaining == bytes_count);
-            body.received_bytes += bytes_count;
+            debug.assert(bytes_remaining == body_count);
+            body.received_bytes += body_count;
             debug.assert(body.received_bytes == body.content_length);
 
             return .{ .handler = {} };
@@ -342,7 +342,7 @@ pub fn response(
                     null,
             );
 
-            const header_bytes_sent = transport.sendAll(
+            const header_count = transport.sendAll(
                 rt,
                 headers,
             ) catch |err| {
@@ -352,16 +352,16 @@ pub fn response(
                 );
                 return .{ .respond = .close };
             };
-            if (header_bytes_sent != headers.len) {
+            if (header_count != headers.len) {
                 log.err(
                     "client closed connection with {Bi}/{Bi} of Response Headers sent",
-                    .{ header_bytes_sent, headers.len },
+                    .{ header_count * byte_unit, headers.len * byte_unit },
                 );
                 return .{ .respond = .close };
             }
 
             if (provision.response.body) |body| {
-                const body_bytes_sent = transport.sendAll(
+                const body_count = transport.sendAll(
                     rt,
                     body,
                 ) catch |err| {
@@ -371,10 +371,10 @@ pub fn response(
                     );
                     return .{ .respond = .close };
                 };
-                if (body_bytes_sent != body.len) {
+                if (body_count != body.len) {
                     log.err(
                         "client closed connection with {Bi}/{Bi} of Response Body sent",
-                        .{ body_bytes_sent, body.len },
+                        .{ body_count * byte_unit, body.len * byte_unit },
                     );
                     return .{ .respond = .close };
                 }
@@ -408,6 +408,7 @@ pub fn response(
     }
 }
 
+const byte_unit = 8;
 const log = std.log.scoped(.@"http/loop");
 
 const std = @import("std");

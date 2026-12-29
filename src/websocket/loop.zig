@@ -113,17 +113,17 @@ pub fn handshake(
 
     const headers = try provision.handshake.response.writeHeaders(null);
 
-    const sent_length = transport.sendAll(
+    const sent_count = transport.sendAll(
         rt,
         headers,
     ) catch |err| {
         log.err("handshake: sendAll headers | {t}", .{err});
         return .{ .respond = .close };
     };
-    if (sent_length != headers.len) {
+    if (sent_count != headers.len) {
         log.err(
             "client closed connection with {Bi}/{Bi} of WebSocket Handshake Response Headers sent",
-            .{ sent_length, headers.len },
+            .{ sent_count * byte_unit, headers.len * byte_unit },
         );
 
         return .{ .respond = .close };
@@ -240,7 +240,7 @@ pub fn response(
             const protocol_bytes: []const u8 = frame.toBytes(protocol_buf);
             provision.zc_recv_buffer.mark_written(protocol_bytes.len);
 
-            const sent_length = transport.sendAll(
+            const sent_count = transport.sendAll(
                 rt,
                 protocol_bytes,
             ) catch |err| {
@@ -251,10 +251,14 @@ pub fn response(
                 return .{ .respond = .close };
             };
 
-            if (sent_length != protocol_bytes.len) {
+            if (sent_count != protocol_bytes.len) {
                 log.err(
                     "Frame {t}: client closed connection with {Bi}/{Bi} of protocol bytes sent",
-                    .{ frame.header.opcode, sent_length, protocol_bytes.len },
+                    .{
+                        frame.header.opcode,
+                        sent_count * byte_unit,
+                        protocol_bytes.len * byte_unit,
+                    },
                 );
                 return .{ .respond = .close };
             }
@@ -271,6 +275,7 @@ pub fn response(
     }
 }
 
+const byte_unit = 8;
 const log = std.log.scoped(.@"websocket/loop");
 /// WebSocket protocal version
 const protocal_version = 13;
