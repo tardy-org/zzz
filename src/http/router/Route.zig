@@ -190,7 +190,7 @@ pub fn embedFile(
                     .{std.time.s_per_day * 30},
                 );
 
-            try response.headers.put(
+            try response.headers.map.put(
                 ctx.arena,
                 "Cache-Control",
                 cache_control,
@@ -204,13 +204,13 @@ pub fn embedFile(
                     "\"{d}\"",
                     .{std.hash.Wyhash.hash(0, bytes)},
                 );
-                try response.headers.put(
+                try response.headers.map.put(
                     ctx.arena,
                     "ETag",
                     etag[0..],
                 );
 
-                if (ctx.request.headers.get("If-None-Match")) |match| {
+                if (ctx.request.headers.map.get("If-None-Match")) |match| {
                     if (mem.eql(u8, etag, match)) {
                         return response.apply(.{
                             .status = .@"Not Modified",
@@ -221,7 +221,7 @@ pub fn embedFile(
             }
 
             if (opts.compression) |compression|
-                try response.headers.put(
+                try response.headers.map.put(
                     ctx.arena,
                     "Content-Encoding",
                     @tagName(compression),

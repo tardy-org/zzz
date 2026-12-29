@@ -4,7 +4,10 @@ pub const Response = @This();
 status: ?Status = null,
 mime: ?Mime = null,
 body: ?[]const u8 = null,
-headers: http.Headers,
+headers: struct {
+    map: http.Headers,
+    writer: Io.Writer,
+},
 
 // TODO: there shouldn't be a need for this, we should be able to use
 // reponse everywhere or update it to the needed use cases
@@ -16,19 +19,35 @@ pub const Fields = struct {
 };
 
 pub fn init(gpa: mem.Allocator, config: Config) OoM!Response {
+    const writer_buffer = try gpa.alloc(u8, config.header_size_max.Usize());
+
     var new: Response = .{
-        .headers = .empty,
+        .headers = .{
+            .map = .empty,
+            .writer = .fixed(writer_buffer),
+        },
     };
-    try new.headers.ensureTotalCapacity(
+
+    try new.headers.map.ensureTotalCapacity(
         gpa,
         config.header_fields_count_max,
     );
+
     return new;
 }
 
-// `headers` uses `ctx.arena` so no need to manually free values
+/// `headers` uses `ctx.arena` so no need to manually free values
 pub fn deinit(response: *Response, gpa: mem.Allocator) void {
-    response.headers.deinit(gpa);
+    response.headers.map.deinit(gpa);
+    gpa.free(response.headers.writer.buffer);
+}
+
+pub fn clear(response: *Response) void {
+    response.status = null;
+    response.mime = null;
+    response.body = null;
+    _ = response.headers.writer.consumeAll();
+    response.headers.map.clearRetainingCapacity();
 }
 
 pub fn apply(response: *Response, into: Fields) http.Respond {
@@ -36,23 +55,13 @@ pub fn apply(response: *Response, into: Fields) http.Respond {
     response.mime = into.mime;
     response.body = into.body;
     for (into.headers) |pair|
-        response.headers.putAssumeCapacity(pair[0], pair[1]);
+        response.headers.map.putAssumeCapacity(pair[0], pair[1]);
     return .responding;
 }
 
-pub fn clear(response: *Response) void {
-    response.status = null;
-    response.mime = null;
-    response.body = null;
-    response.headers.clearRetainingCapacity();
-}
-
-pub fn writeHeaders(
-    response: *Response,
-    writer: *Io.Writer,
-    content_length: ?usize,
-) !void {
+pub fn writeHeaders(response: *Response, content_length: ?usize) ![]const u8 {
     const status = response.status.?;
+    var writer = &response.headers.writer;
     // Status Line
     try writer.print(
         "HTTP/1.1 {d} {t}\r\n",
@@ -66,7 +75,7 @@ pub fn writeHeaders(
         try writer.writeAll("Connection: keep-alive\r\n");
     }
 
-    var iter = response.headers.iterator();
+    var iter = response.headers.map.iterator();
     while (iter.next()) |entry| try writer.print(
         "{s}: {s}\r\n",
         .{ entry.key_ptr.*, entry.value_ptr.* },
@@ -86,10 +95,13 @@ pub fn writeHeaders(
         try writer.print("Content-Length: {d}\r\n", .{length});
 
     try writer.writeAll("\r\n");
+
+    return writer.buffered();
 }
 
 const Config = struct {
     header_fields_count_max: u32,
+    header_size_max: zzz.core.Size,
 };
 
 const std = @import("std");

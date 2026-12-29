@@ -123,8 +123,6 @@ pub const Map = struct {
 
     /// For parsing request cookies (simple key=value pairs)
     pub fn parse(map: *Map, gpa: mem.Allocator, cookies: []const u8) !void {
-        map.clear(gpa);
-
         var pairs = mem.splitSequence(
             u8,
             cookies,

@@ -16,13 +16,9 @@ pub fn init(ctx: *const http.Context) !SSE {
     var writer: Writer.Allocating = .init(ctx.arena);
     errdefer writer.deinit();
 
-    try ctx.response.writeHeaders(
-        ctx.header_writer,
-        null,
-    );
-    const headers = ctx.header_writer.buffered();
+    const headers = try ctx.response.writeHeaders(null);
 
-    const sent = try ctx.tls.send_all(ctx.runtime, headers);
+    const sent = try ctx.tls.sendAll(ctx.runtime, headers);
     if (sent != headers.len) return error.Closed;
 
     return .{
@@ -55,7 +51,7 @@ pub fn send(sse: *SSE, message: Message) !void {
     try writer.writeByte('\n');
 
     const written = aw.written();
-    const sent = try sse.tls.send_all(sse.runtime, written);
+    const sent = try sse.tls.sendAll(sse.runtime, written);
     if (sent != written.len) return error.Closed;
 }
 

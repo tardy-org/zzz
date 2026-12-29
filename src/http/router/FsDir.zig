@@ -57,10 +57,10 @@ fn fs_dir_handler(ctx: *const http.Context, dir: fs.Dir) !http.Respond {
         "\"{d}\"",
         .{etag_hash},
     );
-    try response.headers.put(ctx.arena, "ETag", calc_etag);
+    try response.headers.map.put(ctx.arena, "ETag", calc_etag);
 
     // If we have an ETag on the request...
-    if (ctx.request.headers.get("If-None-Match")) |etag| {
+    if (ctx.request.headers.map.get("If-None-Match")) |etag| {
         if (mem.eql(u8, etag, calc_etag)) {
             // If the ETag matches.
             return ctx.response.apply(.{
@@ -74,19 +74,17 @@ fn fs_dir_handler(ctx: *const http.Context, dir: fs.Dir) !http.Respond {
     response.status = .OK;
     response.mime = mime;
 
-    response.writeHeaders(
-        ctx.header_writer,
+    const headers = response.writeHeaders(
         stat.size,
     ) catch |err| switch (err) {
         error.WriteFailed => return error.ExceededMaxHttpHeaderSize,
         else => unreachable,
     };
-    const headers = ctx.header_writer.buffered();
-    const length = try ctx.tls.send_all(ctx.runtime, headers);
+    const length = try ctx.tls.sendAll(ctx.runtime, headers);
     if (headers.len != length) return error.SendingHeadersFailed;
 
     // Reuse the header_buffer for file read/send
-    var buffer = ctx.header_writer.buffer[0..];
+    var buffer = ctx.response.headers.writer.buffer[0..];
     while (true) {
         const read_count = file.read(
             ctx.runtime,

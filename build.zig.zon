@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .secsock = .{
-            .url = "git+https://github.com/tardy-org/secsock#a12cfd132cd1db911345d3ee9563f8e3082e2744",
-            .hash = "secsock-0.1.4-p0qurfbtAAAgGCGj1Ay9Du7yE6Ml04_BY1701-7PV0la",
+            .url = "git+https://github.com/tardy-org/secsock#a4a3cf8c385647d46bd67c205a26f901ff0ecd73",
+            .hash = "secsock-0.1.4-p0qurXbvAABNkOyJ6EsJaS7XeNWThCiVBaKy45ekk822",
         },
     },
     .paths = .{
